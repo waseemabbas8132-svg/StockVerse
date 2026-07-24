@@ -1,0 +1,17 @@
+# Laravel
+/vendor/
+/node_modules/
+/.env
+/storage/logs/*
+/bootstrap/cache/*.php
+/backend/public/uploads/*
+
+# Python
+ai-review/.venv/
+ai-review/__pycache__/
+*.pyc
+
+# AI Models (agar project me hain)
+*.pt
+*.pth
+*.onnx

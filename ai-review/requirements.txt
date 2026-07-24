@@ -1,0 +1,39 @@
+# AI Image Review Service — Python 3.12
+# All dependencies are free and run fully offline after the first model download.
+
+# --- API layer ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+python-multipart==0.0.20   # multipart uploads for POST /review/upload
+
+# --- Core image processing (always required) ---
+opencv-python-headless==4.10.0.84
+Pillow==11.0.0
+numpy==2.1.3
+ImageHash==4.3.1
+
+# --- Video review ---
+# ffmpeg/ffprobe do metadata + audio detection — system binaries are
+# preferred (auto-discovered in common install locations, see
+# video_metadata.py); this package bundles a fallback ffmpeg.exe so Windows
+# machines without FFmpeg on PATH still work.
+imageio-ffmpeg==0.5.1
+# Frame decode is OpenCV by default; PyAV is an OPTIONAL fallback used only
+# when OpenCV's bundled FFmpeg build can't open/decode a file (common for
+# HEVC/H.265 footage from phones) — binds directly to the system's full
+# FFmpeg/libav build. Safe to omit; the pipeline degrades to OpenCV-only.
+av==13.1.0
+
+# --- OCR (watermark / visible text) ---
+easyocr==1.7.2
+
+# --- Object detection (YOLOv8) ---
+ultralytics==8.3.55
+
+# --- Scene tagging (CLIP, optional but recommended) ---
+open-clip-torch==2.29.0
+
+# torch/torchvision are pulled in by easyocr + ultralytics. If you need a
+# specific CPU build, install it first from https://pytorch.org, e.g.:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu

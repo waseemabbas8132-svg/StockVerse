@@ -1,0 +1,298 @@
+import { useEffect, useMemo } from 'react';
+import useAssetMetadataForm, { ASSET_LICENSES, SUBCATEGORIES_BY_CATEGORY } from '../hooks/useAssetMetadataForm';
+import AIReviewCard from './ai/AIReviewCard';
+
+const TOGGLE_FIELDS = [
+  { name: 'commercial', label: 'Commercial' },
+  { name: 'editorial', label: 'Editorial' },
+  { name: 'ai_generated', label: 'AI Generated' },
+  { name: 'people_visible', label: 'People Visible' },
+  { name: 'property_release', label: 'Property Release' },
+  { name: 'model_release', label: 'Model Release' },
+];
+
+const underline = (required) => `w-full border-0 border-b bg-transparent px-0 py-2 text-[15px] text-slate-900 outline-none transition focus:border-slate-900 ${
+  required ? 'border-slate-300 border-solid' : 'border-slate-300 border-dashed'
+}`;
+
+function Field({ label, required, hint, counter, children }) {
+  return (
+    <div className="border-b border-slate-100 pb-4">
+      <span className="mb-1 block text-[15px] text-slate-500">
+        {label}
+        {!required && <span className="text-slate-400"> (optional)</span>}
+      </span>
+      {children}
+      {(hint || counter) && (
+        <div className="mt-1.5 flex items-center justify-between text-xs">
+          <span className="text-sky-600">{hint}</span>
+          <span className="text-slate-400">{counter}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SelectField({ name, value, onChange, options, required, disabled }) {
+  return (
+    <div className="relative">
+      <select
+        name={name}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        className={`${underline(required)} appearance-none pr-6 disabled:cursor-not-allowed disabled:opacity-50`}
+      >
+        <option value="">Select</option>
+        {options.map((option) => (
+          <option key={option} value={option}>{option}</option>
+        ))}
+      </select>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400">
+        <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+      </svg>
+    </div>
+  );
+}
+
+/** Radio-style chip — Rights & Releases is a single mutually-exclusive choice, not independent checkboxes. */
+function ToggleChip({ name, label, checked, onChange }) {
+  return (
+    <label
+      className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+        checked ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+      }`}
+    >
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
+      {label}
+    </label>
+  );
+}
+
+export default function ImageDetailsDrawer({
+  imageId,
+  selectedIds = [],
+  onSaved,
+  onSubmitted,
+  onBulkSaved,
+  onBulkSubmitted,
+  refreshSignal = 0,
+}) {
+  const {
+    image,
+    loading,
+    saving,
+    submitting,
+    formState,
+    categoryOptions,
+    hasSubcategories,
+    handleChange,
+    setRightsRelease,
+    applyValues,
+    keywords,
+    keywordInput,
+    setKeywordInput,
+    addKeyword,
+    removeKeyword,
+    handleKeywordKeyDown,
+    save,
+    submit,
+    saveMany,
+    submitMany,
+    refresh,
+    toast,
+    setToast,
+  } = useAssetMetadataForm(imageId, { onSaved, onSubmitted });
+
+  // Parent bumps refreshSignal when polling detects this image's review finished.
+  useEffect(() => {
+    if (refreshSignal > 0) refresh();
+  }, [refreshSignal, refresh]);
+
+  // When more than one image is selected, Save/Submit apply the current form's
+  // content to every selected image; otherwise they act on the open image only.
+  const bulkIds = selectedIds.length > 1 ? selectedIds : [];
+  const isBulk = bulkIds.length > 1;
+
+  const handleSave = async () => {
+    if (isBulk) {
+      const done = await saveMany(bulkIds);
+      if (done && done.length > 0) onBulkSaved?.(done);
+    } else {
+      await save();
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (isBulk) {
+      const done = await submitMany(bulkIds);
+      if (done && done.length > 0) onBulkSubmitted?.(done);
+    } else {
+      await submit();
+    }
+  };
+
+  const clearAllKeywords = () => keywords.forEach((keyword) => removeKeyword(keyword));
+
+  const keywordChips = useMemo(() => keywords.map((keyword) => (
+    <button
+      key={keyword}
+      type="button"
+      onClick={() => removeKeyword(keyword)}
+      className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200"
+    >
+      {keyword}
+      <span aria-hidden="true">×</span>
+    </button>
+  )), [keywords, removeKeyword]);
+
+  return (
+    <div className="flex h-full w-full flex-col bg-white" role="region" aria-label="Image details">
+        {!image || loading ? (
+          <div className="flex flex-1 items-center justify-center">
+            <p className="text-sm text-slate-400">{loading ? 'Loading details…' : ''}</p>
+          </div>
+        ) : (
+          <>
+            <div className="flex-1 overflow-y-auto px-5 py-4">
+              {isBulk && (
+                <div className="mb-4 rounded-xl bg-blue-50 px-4 py-3 text-xs font-medium text-blue-700">
+                  Editing {bulkIds.length} images together — Save or Submit will apply this content to all of them.
+                </div>
+              )}
+              <img src={image.image_url} alt={image.filename} className="mb-4 h-48 w-full rounded-xl object-cover" />
+              <h3 className="mb-4 truncate text-lg font-bold text-slate-900" title={image.filename}>
+                {image.filename}
+              </h3>
+
+              {!isBulk && (
+                <div className="mb-6 border-b border-slate-100 pb-6">
+                  <AIReviewCard
+                    image={image}
+                    formState={formState}
+                    keywords={keywords}
+                    onAcceptKeyword={(keyword) => {
+                      addKeyword(keyword);
+                      setToast('Keywords updated.');
+                    }}
+                    onApplyTitle={(title) => {
+                      applyValues({ title });
+                      setToast('AI title applied — you can still edit it.');
+                    }}
+                    onApplyDescription={(description) => {
+                      applyValues({ description });
+                      setToast('AI description applied — you can still edit it.');
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-4">
+                <Field label="Title" required>
+                  <input name="title" type="text" value={formState.title} onChange={handleChange} className={underline(true)} />
+                </Field>
+
+                <Field label="Description" required hint="Minimum 5 words" counter={`${formState.description.length}/2048`}>
+                  <textarea name="description" rows={2} value={formState.description} onChange={handleChange} className={`${underline(true)} resize-none`} />
+                </Field>
+
+                <Field label={hasSubcategories ? 'Category 1' : 'Category'} required>
+                  <SelectField name="category" value={formState.category} onChange={handleChange} options={categoryOptions} required />
+                </Field>
+
+                {hasSubcategories && (
+                  <Field label="Category 2">
+                    <SelectField
+                      name="sub_category"
+                      value={formState.sub_category}
+                      onChange={handleChange}
+                      options={SUBCATEGORIES_BY_CATEGORY[formState.category] || []}
+                      disabled={!formState.category}
+                    />
+                    {!formState.category && (
+                      <p className="mt-1 text-xs text-slate-400">Choose Category 1 first.</p>
+                    )}
+                  </Field>
+                )}
+
+                <div className="border-b border-slate-100 pb-4">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="text-[15px] text-slate-500">Keywords</span>
+                    <button
+                      type="button"
+                      onClick={clearAllKeywords}
+                      disabled={keywords.length === 0}
+                      aria-label="Clear all keywords"
+                      title="Clear all keywords"
+                      className="text-slate-400 transition hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
+                        <path d="M10 3a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM10 8.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM10 14a1.5 1.5 0 110 3 1.5 1.5 0 010-3z" />
+                      </svg>
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={keywordInput}
+                    onChange={(event) => setKeywordInput(event.target.value)}
+                    onKeyDown={handleKeywordKeyDown}
+                    placeholder="Press Enter to add"
+                    className={underline(true)}
+                  />
+                  <div className="mt-1.5 flex items-center justify-between text-xs">
+                    <span className="text-sky-600">Minimum 7 unique keywords</span>
+                    <span className="text-slate-400">{keywords.length}/50 Keywords</span>
+                  </div>
+                  {keywords.length === 0 ? (
+                    <p className="mt-3 text-sm text-slate-400">There are no keywords added.</p>
+                  ) : (
+                    <div className="mt-3 flex flex-wrap gap-1.5">{keywordChips}</div>
+                  )}
+                </div>
+
+                <div className="border-b border-slate-100 pb-4">
+                  <p className="mb-2 text-[15px] text-slate-500">Rights &amp; Releases</p>
+                  <div className="flex flex-wrap gap-2">
+                    {TOGGLE_FIELDS.map((field) => (
+                      <ToggleChip
+                        key={field.name}
+                        name="rights_release"
+                        label={field.label}
+                        checked={!!formState[field.name]}
+                        onChange={() => setRightsRelease(field.name)}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <Field label="License" required>
+                  <SelectField name="license" value={formState.license} onChange={handleChange} options={ASSET_LICENSES} required />
+                </Field>
+              </div>
+
+              {toast && <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{toast}</p>}
+            </div>
+
+            <div className="flex gap-3 border-t border-slate-100 p-4">
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving || submitting}
+                className="flex-1 rounded-full border-2 border-slate-900 px-4 py-2.5 text-sm font-bold text-slate-900 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : isBulk ? `Save to ${bulkIds.length}` : 'Save'}
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={saving || submitting}
+                className="flex-1 rounded-full bg-rose-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? 'Submitting…' : isBulk ? `Submit ${bulkIds.length}` : 'Submit'}
+              </button>
+            </div>
+          </>
+        )}
+    </div>
+  );
+}

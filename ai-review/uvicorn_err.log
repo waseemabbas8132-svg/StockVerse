@@ -1,0 +1,41 @@
+INFO:     Started server process [15024]
+INFO:     Waiting for application startup.
+INFO:ai-review:ffprobe resolved to: C:\Users\SUNNY.COMPUTERS\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1.2-full_build\bin\ffprobe.exe
+INFO:ai-review:ffmpeg resolved to: C:\Users\SUNNY.COMPUTERS\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1.2-full_build\bin\ffmpeg.exe
+INFO:root:Video media backends — ffprobe=C:\Users\SUNNY.COMPUTERS\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1.2-full_build\bin\ffprobe.exe ffmpeg=C:\Users\SUNNY.COMPUTERS\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1.2-full_build\bin\ffmpeg.exe pyav=True ready=True
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8001 (Press CTRL+C to quit)
+INFO:ai-review:EasyOCR loaded in 3.4s (gpu=False)
+INFO:ai-review:YOLOv8 loaded in 0.1s
+INFO:root:Model warmup done in 11.1s (profile=fast, ocr=True, yolo=True, clip=False)
+INFO:root:Loaded ViT-B-32 model config.
+INFO:httpx:HTTP Request: GET https://huggingface.co/api/agent-harnesses "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: HEAD https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/main/open_clip_model.safetensors "HTTP/1.1 302 Found"
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING:huggingface_hub.utils._http:Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+INFO:root:Loading pretrained ViT-B-32 weights (laion2b_s34b_b79k).
+INFO:ai-review:CLIP loaded in 4.1s
+INFO:ai-review:review done in 11.42s (profile=fast, status=manual_review, overall=84) timings={'metadata': 0.032, 'decode': 0.182, 'quality': 2.646, 'phash': 0.457, 'objects': 2.044, 'ocr': 8.084, 'ocr_and_objects': 8.1, 'logo': 0.0}
+INFO:ai-review:review done in 6.70s (profile=fast, status=rejected, overall=87) timings={'metadata': 0.0, 'decode': 0.045, 'quality': 0.333, 'phash': 0.075, 'objects': 5.025, 'ocr': 6.247, 'ocr_and_objects': 6.252, 'logo': 0.0}
+INFO:ai-review:review done in 8.56s (profile=fast, status=rejected, overall=88) timings={'metadata': 0.005, 'decode': 0.026, 'quality': 0.243, 'phash': 0.048, 'objects': 2.186, 'ocr': 8.222, 'ocr_and_objects': 8.222, 'logo': 0.0}
+INFO:ai-review:review done in 9.51s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.002, 'decode': 0.207, 'quality': 2.271, 'phash': 0.276, 'objects': 0.24, 'ocr': 6.73, 'ocr_and_objects': 6.732, 'logo': 0.0}
+INFO:ai-review:review done in 10.08s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.002, 'decode': 0.183, 'quality': 2.438, 'phash': 0.335, 'objects': 0.255, 'ocr': 7.103, 'ocr_and_objects': 7.107, 'logo': 0.0}
+INFO:ai-review:review done in 9.46s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.002, 'decode': 0.176, 'quality': 2.059, 'phash': 0.295, 'objects': 0.273, 'ocr': 6.915, 'ocr_and_objects': 6.917, 'logo': 0.0}
+INFO:ai-review:review done in 9.48s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.003, 'decode': 0.175, 'quality': 2.12, 'phash': 0.351, 'objects': 0.265, 'ocr': 6.813, 'ocr_and_objects': 6.815, 'logo': 0.0}
+INFO:ai-review:review done in 10.52s (profile=fast, status=manual_review, overall=85) timings={'metadata': 0.002, 'decode': 0.201, 'quality': 2.625, 'phash': 0.334, 'objects': 0.231, 'ocr': 7.35, 'ocr_and_objects': 7.35, 'logo': 0.002}
+INFO:ai-review:review done in 9.83s (profile=fast, status=manual_review, overall=85) timings={'metadata': 0.008, 'decode': 0.203, 'quality': 2.446, 'phash': 0.343, 'objects': 0.26, 'ocr': 6.817, 'ocr_and_objects': 6.819, 'logo': 0.0}
+INFO:ai-review:review done in 9.71s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.003, 'decode': 0.177, 'quality': 2.314, 'phash': 0.355, 'objects': 0.264, 'ocr': 6.847, 'ocr_and_objects': 6.851, 'logo': 0.0}
+INFO:ai-review:review done in 8.97s (profile=fast, status=manual_review, overall=87) timings={'metadata': 0.002, 'decode': 0.171, 'quality': 2.08, 'phash': 0.315, 'objects': 0.196, 'ocr': 6.385, 'ocr_and_objects': 6.395, 'logo': 0.0}
+INFO:ai-review:review done in 9.03s (profile=fast, status=manual_review, overall=82) timings={'metadata': 0.002, 'decode': 0.166, 'quality': 2.107, 'phash': 0.321, 'objects': 0.265, 'ocr': 6.41, 'ocr_and_objects': 6.412, 'logo': 0.0}
+INFO:ai-review:review done in 9.32s (profile=fast, status=manual_review, overall=85) timings={'metadata': 0.002, 'decode': 0.182, 'quality': 2.025, 'phash': 0.305, 'objects': 0.271, 'ocr': 6.81, 'ocr_and_objects': 6.81, 'logo': 0.0}
+INFO:ai-review:review done in 9.46s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.002, 'decode': 0.199, 'quality': 2.301, 'phash': 0.355, 'objects': 0.338, 'ocr': 6.589, 'ocr_and_objects': 6.593, 'logo': 0.0}
+INFO:ai-review:review done in 9.10s (profile=fast, status=manual_review, overall=83) timings={'metadata': 0.002, 'decode': 0.196, 'quality': 2.145, 'phash': 0.318, 'objects': 0.208, 'ocr': 6.443, 'ocr_and_objects': 6.444, 'logo': 0.0}
+INFO:ai-review:review done in 9.23s (profile=fast, status=manual_review, overall=84) timings={'metadata': 0.002, 'decode': 0.189, 'quality': 2.05, 'phash': 0.318, 'objects': 0.22, 'ocr': 6.65, 'ocr_and_objects': 6.654, 'logo': 0.0}
+INFO:ai-review:review done in 10.29s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.002, 'decode': 0.244, 'quality': 2.467, 'phash': 0.369, 'objects': 0.624, 'ocr': 7.184, 'ocr_and_objects': 7.188, 'logo': 0.0}
+INFO:ai-review:review done in 9.56s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.001, 'decode': 0.192, 'quality': 2.127, 'phash': 0.31, 'objects': 0.207, 'ocr': 6.915, 'ocr_and_objects': 6.917, 'logo': 0.0}
+INFO:ai-review:review done in 9.65s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.004, 'decode': 0.21, 'quality': 2.097, 'phash': 0.324, 'objects': 0.248, 'ocr': 6.989, 'ocr_and_objects': 6.991, 'logo': 0.0}
+INFO:ai-review:review done in 10.86s (profile=fast, status=manual_review, overall=84) timings={'metadata': 0.002, 'decode': 0.188, 'quality': 2.615, 'phash': 0.357, 'objects': 0.321, 'ocr': 7.687, 'ocr_and_objects': 7.687, 'logo': 0.0}
+INFO:ai-review:review done in 10.95s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.001, 'decode': 0.173, 'quality': 2.88, 'phash': 0.482, 'objects': 0.377, 'ocr': 7.385, 'ocr_and_objects': 7.397, 'logo': 0.0}
+INFO:ai-review:review done in 10.79s (profile=fast, status=manual_review, overall=85) timings={'metadata': 0.002, 'decode': 0.201, 'quality': 2.619, 'phash': 0.378, 'objects': 0.468, 'ocr': 7.56, 'ocr_and_objects': 7.562, 'logo': 0.0}
+INFO:ai-review:review done in 11.12s (profile=fast, status=manual_review, overall=86) timings={'metadata': 0.032, 'decode': 0.2, 'quality': 2.029, 'phash': 0.344, 'objects': 1.128, 'ocr': 8.499, 'ocr_and_objects': 8.508, 'logo': 0.0}
+INFO:ai-review:review done in 10.56s (profile=fast, status=approved, overall=96) timings={'metadata': 0.009, 'decode': 0.371, 'quality': 2.988, 'phash': 0.449, 'objects': 0.312, 'ocr': 6.735, 'ocr_and_objects': 6.737, 'logo': 0.0}

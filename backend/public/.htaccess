@@ -1,0 +1,61 @@
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Redirect Trailing Slashes If Not A Folder...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send Requests To Front Controller...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# --- Performance: compression + caching (static assets and API JSON only —
+# never touches PHP/API logic, purely transport-level) ---
+
+# Gzip/deflate text-based responses (JS/CSS/JSON/HTML/SVG). Browsers negotiate
+# this automatically via Accept-Encoding; nothing changes for clients that
+# don't support it.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE application/javascript application/json
+    AddOutputFilterByType DEFLATE text/css text/html text/javascript text/plain text/xml
+    AddOutputFilterByType DEFLATE image/svg+xml
+</IfModule>
+
+# Long-lived caching for hashed, immutable build assets (Vite fingerprints
+# every filename, e.g. index-Bm8ucRzk.js — a new deploy is a new filename,
+# so a 1-year cache can never serve stale content). Uploaded content and API
+# responses are untouched — only compiled front-end assets under /build.
+<IfModule mod_expires.c>
+    ExpiresActive On
+    <FilesMatch "\.(js|css|woff2?|ttf|otf)$">
+        ExpiresDefault "access plus 1 year"
+    </FilesMatch>
+    <FilesMatch "\.(jpg|jpeg|png|gif|webp|avif|svg|ico)$">
+        ExpiresDefault "access plus 30 days"
+    </FilesMatch>
+</IfModule>
+<IfModule mod_headers.c>
+    <FilesMatch "\.(js|css|woff2?|ttf|otf)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+    <!-- Marketplace/uploaded images (originals + generated thumbnails) —
+         30 days, matching the mod_expires policy above but as an explicit
+         Cache-Control header, which browsers and any future CDN prefer over
+         Expires. Thumbnails are correctly invalidated server-side (deleted
+         and regenerated) whenever a contributor replaces a file, so a stale
+         cached copy is never served past that. -->
+    <FilesMatch "\.(jpg|jpeg|png|gif|webp|avif)$">
+        Header set Cache-Control "public, max-age=2592000"
+    </FilesMatch>
+</IfModule>
