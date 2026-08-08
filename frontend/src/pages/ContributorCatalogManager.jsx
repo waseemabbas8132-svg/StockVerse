@@ -4,10 +4,13 @@ import api from '../services/api';
 import ContributorFooter from '../components/ContributorFooter';
 import ContributorHeader from '../components/ContributorHeader';
 import ContributorSidebar from '../components/ContributorSidebar';
+import KeywordMenuButton from '../components/KeywordMenuButton';
 import Pagination from '../components/customer/Pagination';
 import ReviewStatusBadge from '../components/ReviewStatusBadge';
 import Toast from '../components/Toast';
 import './ContributorDashboard.css';
+
+const splitKeywords = (value) => (value || '').split(',').map((part) => part.trim()).filter(Boolean);
 
 const CATEGORIES = [
   'Nature', 'Animals', 'People', 'Business', 'Food',
@@ -58,6 +61,38 @@ export default function ContributorCatalogManager() {
   const valueFor = (row, field) => edits[row.id]?.[field] ?? row[field] ?? '';
   const isDirty = (id) => Boolean(edits[id] && Object.keys(edits[id]).length > 0);
   const dirtyCount = Object.keys(edits).filter((id) => isDirty(Number(id))).length;
+
+  // Same Copy/Paste/Clear behavior as the chip-based Keywords menu in the
+  // submit forms, adapted for this row's raw comma-separated string field
+  // instead of an array of chips. Paste MERGES into whatever's already
+  // there (deduped) rather than replacing it — non-destructive, matching
+  // the chip system's add-without-wiping behavior.
+  const copyRowKeywords = async (row) => {
+    try {
+      await navigator.clipboard.writeText(valueFor(row, 'keywords'));
+      setToast({ visible: true, type: 'success', message: `Copied keywords for "${row.filename}".` });
+    } catch {
+      setToast({ visible: true, type: 'error', message: 'Could not access the clipboard.' });
+    }
+  };
+
+  const pasteRowKeywords = async (row) => {
+    try {
+      const pasted = splitKeywords(await navigator.clipboard.readText());
+      if (pasted.length === 0) {
+        setToast({ visible: true, type: 'error', message: 'The clipboard has no comma-separated keywords.' });
+        return;
+      }
+      const merged = splitKeywords(valueFor(row, 'keywords'));
+      pasted.forEach((keyword) => { if (!merged.includes(keyword)) merged.push(keyword); });
+      setField(row.id, 'keywords', merged.join(', '));
+      setToast({ visible: true, type: 'success', message: `Added ${pasted.length} keyword${pasted.length === 1 ? '' : 's'} from the clipboard.` });
+    } catch {
+      setToast({ visible: true, type: 'error', message: 'Could not read the clipboard — allow clipboard access and try again.' });
+    }
+  };
+
+  const clearRowKeywords = (row) => setField(row.id, 'keywords', '');
 
   const filteredRows = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -210,12 +245,20 @@ export default function ContributorCatalogManager() {
                           </select>
                         </td>
                         <td className="px-3 py-3">
-                          <input
-                            value={valueFor(row, 'keywords')}
-                            onChange={(event) => setField(row.id, 'keywords', event.target.value)}
-                            placeholder="comma, separated, keywords"
-                            className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm outline-none transition hover:border-slate-200 focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
-                          />
+                          <div className="flex items-center gap-1">
+                            <input
+                              value={valueFor(row, 'keywords')}
+                              onChange={(event) => setField(row.id, 'keywords', event.target.value)}
+                              placeholder="comma, separated, keywords"
+                              className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm outline-none transition hover:border-slate-200 focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                            />
+                            <KeywordMenuButton
+                              keywordCount={splitKeywords(valueFor(row, 'keywords')).length}
+                              onCopy={() => copyRowKeywords(row)}
+                              onPaste={() => pasteRowKeywords(row)}
+                              onClear={() => clearRowKeywords(row)}
+                            />
+                          </div>
                         </td>
                         <td className="px-3 py-3">
                           <ReviewStatusBadge status={row.review_status} />

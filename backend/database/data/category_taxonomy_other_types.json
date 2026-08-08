@@ -1,0 +1,387 @@
+[
+  {
+    "name": "Timelapse",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Establishing shots",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Backgrounds",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Close-ups",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Aerials",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Nature and wildlife",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Business and finance",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Lifestyle",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Sustainability",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Portraits",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Healthcare and medicine",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Vertical format",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Abstract",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Adventure",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Animation and motion graphics",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Architecture",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Drone footage",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Education",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Family",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Fashion and beauty",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Fitness and wellness",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Food and drink",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Holiday and seasonal",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Jobs and careers",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Moods and feelings",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Pets and animals",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Retro and vintage",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Science and technology",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Slow-motion",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Special occasions",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Sports and recreation",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Transportation",
+    "content_type": "video",
+    "sub_categories": []
+  },
+  {
+    "name": "Fashion illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Education illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Background illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Technology illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Fitness illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Animal illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Healthcare illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Textures and patterns",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Family illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Infographics",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Food illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Special occasion illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Business illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Vintage illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Sport illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Career illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Flags",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Banners",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "User interface elements",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Product mockups",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Frames and borders",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Silhouettes",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Tattoos",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Cartoons",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Lifestyle illustrations",
+    "content_type": "illustration",
+    "sub_categories": []
+  },
+  {
+    "name": "Heart vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Star vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Arrow vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Flower vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Cloud vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "House vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Background vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Hand vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Pattern vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Icon vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Map vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Texture vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Travel vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Infographic vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Symbol vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Logo vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Geometric vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Business vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Finance vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  },
+  {
+    "name": "Medical vectors",
+    "content_type": "vector",
+    "sub_categories": []
+  }
+]

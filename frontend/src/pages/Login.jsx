@@ -26,9 +26,12 @@ export default function Login() {
     try {
       const response = await login(form);
 
-      // A guest who picked a plan on a Photo Detail page before signing in
-      // gets sent straight to Stripe for that purchase instead of the
-      // generic dashboard — see PhotoDetailPage.jsx's handlePurchase().
+      // A guest who picked a plan on a Photo Detail page (or the public
+      // Pricing page) before signing in gets sent straight to Stripe for
+      // that purchase instead of the generic dashboard — see
+      // PhotoDetailPage.jsx's handlePurchase() / PricingPage.jsx's
+      // choosePlan(). imageId is absent for a plan bought with no specific
+      // image involved (PricingPage.jsx).
       const pending = response.data?.role === 'customer' ? localStorage.getItem('pending_checkout') : null;
       if (pending) {
         localStorage.removeItem('pending_checkout');
@@ -39,7 +42,7 @@ export default function Login() {
           // Order creation failed post-login — fall back to the manual
           // checkout page instead of stranding them with no way forward.
           console.error('Auto-purchase after login failed', purchaseErr);
-          navigate(`/customer/checkout/${imageId}/${planId}`);
+          navigate(imageId ? `/customer/checkout/${imageId}/${planId}` : '/pricing');
         }
         return;
       }

@@ -17,6 +17,7 @@ use App\Models\UploadMetadata;
 use App\Models\User;
 use App\Notifications\ContentSubmittedNotification;
 use App\Services\Ai\PythonReviewClient;
+use App\Services\Ai\ReviewReportService;
 use App\Services\Uploads\UploadQuotaService;
 use Carbon\Carbon;
 use Illuminate\Auth\Events\Registered;
@@ -37,27 +38,6 @@ class AuthController extends Controller
 {
     private const ADMIN_EMAIL = 'admin@gmail.com';
     private const ADMIN_PASSWORD = 'Admin@123';
-
-    // The Rights & Releases group in the contributor form is a single
-    // mutually-exclusive choice, not independent checkboxes — a submission
-    // must pick exactly one of these six.
-    private const RIGHTS_RELEASE_FIELDS = [
-        'commercial', 'editorial', 'ai_generated', 'people_visible', 'property_release', 'model_release',
-    ];
-
-    /** @param array<string, mixed> $validated */
-    private function assertExactlyOneRightsRelease(array $validated): void
-    {
-        $selectedCount = collect(self::RIGHTS_RELEASE_FIELDS)
-            ->filter(fn ($field) => (bool) ($validated[$field] ?? false))
-            ->count();
-
-        if ($selectedCount !== 1) {
-            throw ValidationException::withMessages([
-                'rights_release' => ['Please choose exactly one Rights & Releases option.'],
-            ]);
-        }
-    }
 
     private function normalizeEmail(string $email): string
     {
@@ -445,7 +425,7 @@ class AuthController extends Controller
 
     private const ASSET_MIMES = 'mimes:eps,ai,svg,jpg,jpeg,png,webp,mp4,mov,avi,webm,mkv';
 
-    public function uploadAsset(Request $request): JsonResponse
+    public function uploadAsset(Request $request, PythonReviewClient $aiClient, ReviewReportService $reviewReports): JsonResponse
     {
         // Read before validate() so assetSizeRule() can apply the right
         // per-type floor (a small illustration/vector file must not be
@@ -504,6 +484,66 @@ class AuthController extends Controller
 
             $file->move(public_path('uploads'), $filename);
             $path = 'uploads/' . $filename;
+            $absolutePath = public_path($path);
+
+            // Safety gate #1 — screen images AND video synchronously BEFORE
+            // they're saved as a normal draft, so flagged content never even
+            // shows up in the portfolio waiting for Submit. Deliberately the
+            // cheap, standalone check (~0.4s for images; video pays a small
+            // extra cost for ffmpeg to grab one frame first — see
+            // PythonReviewClient::safetyCheck[Video]()), not the full
+            // multi-check pipeline. The full /review's safety stage still
+            // runs again at Submit as a second, mandatory gate
+            // (ReviewReportService::store()) regardless of this one.
+            // Illustration/vector never go through the photo AI pipeline at
+            // all (ArtworkQualityGate handles those instead) — not covered
+            // by either gate yet.
+            //
+            // Only HARD categories (explicit nudity/porn/sexual activity,
+            // violence, blood, weapons, drugs, hate symbols) block here —
+            // "suggestive" (lingerie/swimwear/suggestive poses) is legitimate
+            // mainstream stock content in many contexts and deserves a human
+            // decision, not an instant block. It's allowed to upload
+            // normally; ReviewReportService::store() routes it to
+            // manual_review instead of auto-publishing once submitted.
+            if ($contentType === 'image' || $contentType === 'video') {
+                $safety = $contentType === 'video'
+                    ? $aiClient->safetyCheckVideo($absolutePath, null)
+                    : $aiClient->safetyCheck($absolutePath, null);
+
+                $hardHit = array_intersect($safety['flagged_categories'] ?? [], ReviewReportService::NSFW_HARD_CATEGORIES) !== [];
+
+                if ($hardHit) {
+                    $upload = Upload::create([
+                        'user_id' => $user->id,
+                        'original_name' => $originalName,
+                        'file_path' => $path,
+                        'mime_type' => $mimeType,
+                        'content_type' => $contentType,
+                        'size' => $size,
+                        'status' => 'rejected',
+                        'review_status' => 'rejected',
+                        'overall_score' => 0,
+                        'review_completed_at' => now(),
+                        'review_json' => [
+                            'status' => 'rejected',
+                            'reasons' => ['Automated safety screening flagged this file at upload — it was never made visible in your portfolio.'],
+                            'suggestions' => [],
+                            'checks' => ['nsfw' => $safety],
+                        ],
+                    ]);
+
+                    $reviewReports->flagInappropriateContent($upload, $safety, $originalName);
+
+                    // Don't leave the actual file sitting in storage even
+                    // briefly longer than necessary.
+                    @unlink($absolutePath);
+
+                    return response()->json([
+                        'message' => 'This file was flagged by our automated content safety screening and could not be uploaded. Your account has been restricted — check your email or notifications for details.',
+                    ], Response::HTTP_FORBIDDEN);
+                }
+            }
 
             $upload = Upload::create([
                 'user_id' => $user->id,
@@ -550,6 +590,10 @@ class AuthController extends Controller
                 'overall_score' => $upload->overall_score,
                 'uploaded_at' => $upload->created_at->toDateString(),
                 'created_at' => $upload->created_at->toIso8601String(),
+                // Only set once the AI review pipeline finishes — powers the
+                // "Date approved"/"Date reviewed" line shown on each card in
+                // the Recently reviewed / Marketplace catalog tabs.
+                'review_completed_at' => $upload->review_completed_at?->toIso8601String(),
                 // Grid thumbnail (480x270, generated right at upload — see
                 // UploadObserver::created()/ExtractImageThumbnailJob) for
                 // every content type; preview_image_url is video-only
@@ -575,7 +619,14 @@ class AuthController extends Controller
             ];
         });
 
-        return response()->json($images);
+        // Object shape (not a bare array) so page-level UI config can ride
+        // along — every consumer already handles `payload.uploads` as a
+        // fallback to the old bare-array response. portfolio_page_size is
+        // the admin-tunable grid pagination limit (AdminSettingController).
+        return response()->json([
+            'uploads' => $images,
+            'portfolio_page_size' => AdminSettingController::portfolioPageSize(),
+        ]);
     }
 
     public function showImage(Request $request, Upload $upload): JsonResponse
@@ -635,6 +686,18 @@ class AuthController extends Controller
             'resolution' => $resolution,
             'dimensions' => $dimensions,
             'metadata' => $metadata,
+            // Releases attached to THIS upload — powers the drawer's
+            // Shutterstock-style Releases panel (attach/detach/create).
+            'releases' => $upload->releases()->get()->map(fn ($release) => [
+                'id' => $release->id,
+                'type' => $release->type,
+                'subject_name' => $release->subject_name,
+                'document_url' => $release->file_path ? asset($release->file_path) : null,
+                'model_ethnicity' => $release->model_ethnicity,
+                'model_age_range' => $release->model_age_range,
+                'model_gender' => $release->model_gender,
+                'created_at' => $release->created_at->toIso8601String(),
+            ])->values(),
         ]);
     }
 
@@ -660,8 +723,15 @@ class AuthController extends Controller
             'license' => ['required', 'string', Rule::in(['Standard', 'Extended'])],
         ]);
 
-        $this->assertExactlyOneRightsRelease($validated);
-
+        // No "exactly one Rights & Releases toggle" requirement anymore —
+        // that section was replaced by the Shutterstock-style Releases panel
+        // (attach an actual signed release document to the upload; see
+        // ReleaseController). Whether a release is genuinely REQUIRED is
+        // enforced where it can be judged accurately: the review pipeline's
+        // model-release gate (ReviewReportService::store) blocks publish
+        // when the AI detects a person and no model release is attached.
+        // The boolean flags above stay accepted for API compatibility and
+        // AI hints (people_visible feeds the release gate + Releases page).
         $metadata = UploadMetadata::updateOrCreate(
             ['upload_id' => $upload->id],
             array_filter($validated, fn ($value) => $value !== null)

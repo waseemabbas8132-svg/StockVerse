@@ -75,19 +75,28 @@ class OrderController extends Controller
         return response()->json(['order' => $order ? new OrderResource($order) : null]);
     }
 
-    /** POST /api/customer/orders — create order + initiate gateway payment. */
+    /**
+     * POST /api/customer/orders — create order + initiate gateway payment.
+     * upload_id is optional: omit it to buy a plan straight from the public
+     * pricing page (PricingPage.jsx) with no specific image involved — see
+     * OrderService::createSubscriptionOrder().
+     */
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'upload_id' => ['required', 'integer', 'exists:uploads,id'],
+            'upload_id' => ['nullable', 'integer', 'exists:uploads,id'],
             'plan_id' => ['required', 'integer', 'exists:plans,id'],
         ]);
 
-        $upload = Upload::findOrFail($validated['upload_id']);
         $plan = Plan::findOrFail($validated['plan_id']);
 
         try {
-            $order = $this->orderService->createOrder($request->user(), $upload, $plan);
+            if (! empty($validated['upload_id'])) {
+                $upload = Upload::findOrFail($validated['upload_id']);
+                $order = $this->orderService->createOrder($request->user(), $upload, $plan);
+            } else {
+                $order = $this->orderService->createSubscriptionOrder($request->user(), $plan);
+            }
         } catch (InvalidArgumentException $exception) {
             return response()->json(['message' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }

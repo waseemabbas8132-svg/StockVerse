@@ -24,7 +24,18 @@ Route::get('/public/marketplace-preview', [\App\Http\Controllers\PublicMarketpla
 Route::get('/public/search', [\App\Http\Controllers\PublicMarketplaceController::class, 'search']);
 Route::get('/public/photos/{upload}', [\App\Http\Controllers\PublicMarketplaceController::class, 'show']);
 Route::get('/public/plans', [\App\Http\Controllers\PublicMarketplaceController::class, 'plans']);
+// The live (admin-managed) category taxonomy — contributor metadata forms
+// load their Category/Category 2 dropdowns from here. Returns every content
+// type in one call (image/video/illustration/vector); the frontend groups
+// by content_type client-side rather than needing 4 round trips.
+Route::get('/public/categories', fn () => response()->json([
+    'items' => \App\Models\Category::orderBy('content_type')->orderBy('name')
+        ->get(['id', 'name', 'content_type', 'sub_categories', 'color', 'blurb']),
+]));
 Route::get('/public/category-counts', [\App\Http\Controllers\PublicMarketplaceController::class, 'categoryCounts']);
+// Contributor dashboard hero section (admin-managed) — no role gate needed,
+// same non-sensitive announcement content for every viewer.
+Route::get('/public/dashboard-posts', [\App\Http\Controllers\PublicMarketplaceController::class, 'dashboardPosts']);
 Route::get('/public/contributors/{user}', [\App\Http\Controllers\PublicMarketplaceController::class, 'contributor']);
 Route::get('/public/contributors/{user}/uploads', [\App\Http\Controllers\PublicMarketplaceController::class, 'contributorUploads']);
 // throttle:30,1 — this can trigger a real FFmpeg watermark encode on a cache
@@ -146,4 +157,14 @@ Route::middleware('admin.auth')->group(function () {
     Route::post('/admin/contributor-levels', [\App\Http\Controllers\AdminContributorLevelController::class, 'store']);
     Route::put('/admin/contributor-levels/{contributorLevel}', [\App\Http\Controllers\AdminContributorLevelController::class, 'update']);
     Route::delete('/admin/contributor-levels/{contributorLevel}', [\App\Http\Controllers\AdminContributorLevelController::class, 'destroy']);
+    Route::get('/admin/categories', [\App\Http\Controllers\AdminCategoryController::class, 'index']);
+    Route::post('/admin/categories', [\App\Http\Controllers\AdminCategoryController::class, 'store']);
+    Route::put('/admin/categories/{category}', [\App\Http\Controllers\AdminCategoryController::class, 'update']);
+    Route::delete('/admin/categories/{category}', [\App\Http\Controllers\AdminCategoryController::class, 'destroy']);
+    Route::get('/admin/dashboard-posts', [\App\Http\Controllers\AdminDashboardPostController::class, 'index']);
+    Route::post('/admin/dashboard-posts', [\App\Http\Controllers\AdminDashboardPostController::class, 'store']);
+    // POST (not PUT) — the image field is optional multipart form data on
+    // edit, same reasoning as /contributor/uploads/{upload}/replace above.
+    Route::post('/admin/dashboard-posts/{dashboardPost}', [\App\Http\Controllers\AdminDashboardPostController::class, 'update']);
+    Route::delete('/admin/dashboard-posts/{dashboardPost}', [\App\Http\Controllers\AdminDashboardPostController::class, 'destroy']);
 });

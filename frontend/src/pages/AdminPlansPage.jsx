@@ -3,7 +3,7 @@ import { Check, Coins, Gift, Layers, Pencil, Plus, Power, ShoppingBag, Trash2, U
 import api from '../services/api';
 import AdminLayout from '../components/admin/AdminLayout';
 
-const EMPTY_FORM = { name: '', price: '', download_limit: '', image_limit: '', video_limit: '', license: 'Standard', plan_type: 'subscription', features: '' };
+const EMPTY_FORM = { name: '', price: '', download_limit: '', image_limit: '', video_limit: '', license: 'Standard', plan_type: 'subscription', tier_group: '', tier_label: '', features: '', is_featured: false };
 
 function toForm(plan) {
   return {
@@ -14,7 +14,10 @@ function toForm(plan) {
     video_limit: plan.video_limit == null ? '' : String(plan.video_limit),
     license: plan.license,
     plan_type: plan.plan_type || 'subscription',
+    tier_group: plan.tier_group || '',
+    tier_label: plan.tier_label || '',
     features: (plan.features || []).join('\n'),
+    is_featured: Boolean(plan.is_featured),
   };
 }
 
@@ -31,6 +34,7 @@ export default function AdminPlansPage() {
   const [limits, setLimits] = useState({
     free_image_limit: '', free_video_limit: '', contributor_earning_per_download: '',
     contributor_daily_upload_limit: '', contributor_weekly_upload_limit: '',
+    portfolio_page_size: '',
   });
   const [limitsLoading, setLimitsLoading] = useState(true);
   const [limitsSaving, setLimitsSaving] = useState(false);
@@ -57,6 +61,7 @@ export default function AdminPlansPage() {
         contributor_earning_per_download: String(response.data.contributor_earning_per_download),
         contributor_daily_upload_limit: String(response.data.contributor_daily_upload_limit),
         contributor_weekly_upload_limit: String(response.data.contributor_weekly_upload_limit),
+        portfolio_page_size: String(response.data.portfolio_page_size),
       });
     } catch (error) {
       console.error('Failed to load free-trial limits', error);
@@ -77,6 +82,7 @@ export default function AdminPlansPage() {
         contributor_earning_per_download: Number(limits.contributor_earning_per_download),
         contributor_daily_upload_limit: Number(limits.contributor_daily_upload_limit),
         contributor_weekly_upload_limit: Number(limits.contributor_weekly_upload_limit),
+        portfolio_page_size: Number(limits.portfolio_page_size),
       });
       setBanner({ type: 'success', text: data.message });
     } catch (error) {
@@ -100,7 +106,10 @@ export default function AdminPlansPage() {
       video_limit: form.video_limit === '' ? null : Number(form.video_limit),
       license: form.license.trim() || 'Standard',
       plan_type: form.plan_type,
+      tier_group: form.tier_group.trim() || null,
+      tier_label: form.tier_label.trim() || null,
       features: form.features.split('\n').map((line) => line.trim()).filter(Boolean),
+      is_featured: form.is_featured,
     };
     try {
       const { data } = editing === 'new'
@@ -285,10 +294,21 @@ export default function AdminPlansPage() {
                   className="w-28 rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Portfolio page size</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={limits.portfolio_page_size}
+                  onChange={(event) => setLimits((current) => ({ ...current, portfolio_page_size: event.target.value }))}
+                  className="w-28 rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
               <button
                 type="button"
                 onClick={saveLimits}
-                disabled={limitsSaving || limits.contributor_daily_upload_limit === '' || limits.contributor_weekly_upload_limit === ''}
+                disabled={limitsSaving || limits.contributor_daily_upload_limit === '' || limits.contributor_weekly_upload_limit === '' || limits.portfolio_page_size === ''}
                 className="rounded-full bg-blue-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {limitsSaving ? 'Saving…' : 'Save Upload Limits'}
@@ -327,11 +347,23 @@ export default function AdminPlansPage() {
                   </span>
                 </div>
 
-                <span className={`mt-2 inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ring-1 ring-inset ${
-                  plan.plan_type === 'on_demand' ? 'bg-violet-50 text-violet-700 ring-violet-200' : 'bg-blue-50 text-blue-700 ring-blue-200'
-                }`}>
-                  {plan.plan_type === 'on_demand' ? 'On-Demand Pack' : 'Subscription'}
-                </span>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ring-1 ring-inset ${
+                    plan.plan_type === 'on_demand' ? 'bg-violet-50 text-violet-700 ring-violet-200' : 'bg-blue-50 text-blue-700 ring-blue-200'
+                  }`}>
+                    {plan.plan_type === 'on_demand' ? 'On-Demand Pack' : 'Subscription'}
+                  </span>
+                  {plan.tier_group && (
+                    <span className="inline-flex w-fit items-center rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-500 ring-1 ring-inset ring-slate-200">
+                      Tier: {plan.tier_group}
+                    </span>
+                  )}
+                  {plan.is_featured && (
+                    <span className="inline-flex w-fit items-center rounded-full bg-fuchsia-50 px-2.5 py-1 text-[10px] font-bold uppercase text-fuchsia-700 ring-1 ring-inset ring-fuchsia-200">
+                      Best Value
+                    </span>
+                  )}
+                </div>
 
                 <p className="mt-4 text-3xl font-extrabold text-slate-900">
                   Rs. {plan.price.toLocaleString()}
@@ -495,6 +527,43 @@ export default function AdminPlansPage() {
                   How many different images/videos a customer can download anywhere on the marketplace after buying this plan — added on top of any plan they already have.
                 </p>
               </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="mb-2 text-xs font-semibold text-slate-700">Tier group (optional)</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs text-slate-500">Group key</label>
+                    <input
+                      value={form.tier_group}
+                      onChange={(event) => setForm((current) => ({ ...current, tier_group: event.target.value }))}
+                      placeholder="e.g. image_downloads"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-slate-500">Tier button label</label>
+                    <input
+                      value={form.tier_label}
+                      onChange={(event) => setForm((current) => ({ ...current, tier_label: event.target.value }))}
+                      placeholder="e.g. 10"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Plans sharing the same group key render as ONE card with a tier-selector on the public pricing page (/pricing) instead of separate cards — leave blank for a standalone plan like "Unlimited Plus".
+                </p>
+              </div>
+
+              <label className="flex items-center gap-2 rounded-xl bg-slate-50 p-3 text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={form.is_featured}
+                  onChange={(event) => setForm((current) => ({ ...current, is_featured: event.target.checked }))}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                Mark as "Best Value" on the public pricing page
+              </label>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">License</label>

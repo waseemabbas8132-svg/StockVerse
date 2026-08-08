@@ -83,6 +83,65 @@ class OrderService
     }
 
     /**
+     * Buy a plan straight from the public pricing page — no specific image
+     * involved. The order carries no upload_id/contributor_id; once paid,
+     * ProcessPaymentEventJob::creditPlanPool() adds the plan's image_limit/
+     * video_limit onto the customer's shared pool exactly like a per-image
+     * purchase does, just without also consuming one credit for "the image
+     * the plan was bought through" (there isn't one).
+     */
+    public function createSubscriptionOrder(User $customer, Plan $plan): Order
+    {
+        if (! $plan->active) {
+            throw new InvalidArgumentException('This plan is not available.');
+        }
+
+        return DB::transaction(function () use ($customer, $plan) {
+            $existing = Order::query()
+                ->where('customer_id', $customer->id)
+                ->whereNull('upload_id')
+                ->where('plan_id', $plan->id)
+                ->where('order_status', Order::STATUS_PENDING)
+                ->whereDoesntHave('payment', fn ($q) => $q->where('payment_status', Payment::STATUS_PAID))
+                ->latest()
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                return $existing;
+            }
+
+            $amount = round((float) $plan->price, 2);
+            $platformFee = round($amount * ((float) config('marketplace.platform_fee_percent', 0)) / 100, 2);
+            $tax = round($amount * ((float) config('marketplace.tax_percent', 0)) / 100, 2);
+
+            $order = Order::create([
+                'customer_id' => $customer->id,
+                'contributor_id' => null,
+                'upload_id' => null,
+                'plan_id' => $plan->id,
+                'amount' => $amount,
+                'platform_fee' => $platformFee,
+                'tax' => $tax,
+                'total' => round($amount + $platformFee + $tax, 2),
+                'currency' => (string) config('marketplace.currency', 'PKR'),
+                'merchant_reference' => 'NX-' . now()->format('Ymd') . '-' . strtoupper(Str::random(8)),
+                'order_status' => Order::STATUS_PENDING,
+            ]);
+
+            Payment::create([
+                'order_id' => $order->id,
+                'payment_method' => $this->gateway->name(),
+                'amount' => $order->total,
+                'currency' => $order->currency,
+                'payment_status' => Payment::STATUS_PENDING,
+            ]);
+
+            return $order;
+        });
+    }
+
+    /**
      * Every new customer gets a one-time free quota (see
      * User::FREE_IMAGE_LIMIT/FREE_VIDEO_LIMIT) — no plan, no gateway, the
      * order is created already paid. Re-requesting the same upload just

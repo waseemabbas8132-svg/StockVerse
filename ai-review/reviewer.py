@@ -96,13 +96,18 @@ def review_image(
         objects = objects_future.result()
     timings["ocr_and_objects"] = round(time.time() - parallel_started, 3)
 
-    # 5. CLIP-backed extras (skipped entirely in the fast profile — object
-    #    detection's own YOLO-plus-CLIP-scene-tags score, computed above,
-    #    already degrades gracefully with no CLIP: see object_detector's
-    #    "scene_checked" fallback. The logo check still screens OCR text for
-    #    brand names in fast mode.)
+    # 5. CLIP-backed extras. Safety (nsfw) runs unconditionally, fast profile
+    #    or not — it's a content-policy gate (see
+    #    ReviewReportService::flagInappropriateContent on the Laravel side),
+    #    not a performance-optional nicety like scene/category tagging, so it
+    #    can't be silently skipped just because AI_PROFILE=fast. Scene/
+    #    category classification stay fast-mode-skipped: object detection's
+    #    own YOLO-plus-CLIP-scene-tags score, computed above, already
+    #    degrades gracefully with no CLIP (see object_detector's
+    #    "scene_checked" fallback). The logo check still screens OCR text for
+    #    brand names in fast mode.
+    nsfw = timed("safety", lambda: nsfw_checker.check_nsfw(image_path))
     if fast:
-        nsfw = dict(_NEUTRAL_SKIPPED)
         logo = timed("logo", lambda: logo_checker.check_logo(
             image_path, ocr.get("detected_text", []), use_clip=False
         ))
@@ -112,7 +117,6 @@ def review_image(
         }
         category = category_classifier.classify_fallback(objects["detected"], objects.get("scene_tags", []))
     else:
-        nsfw = timed("safety", lambda: nsfw_checker.check_nsfw(image_path))
         logo = timed("logo", lambda: logo_checker.check_logo(image_path, ocr.get("detected_text", [])))
         scene = timed("scene", lambda: scene_analyzer.analyze_scene(
             image_path, objects.get("counts", {}), objects.get("scene_tags", [])

@@ -8,9 +8,28 @@ Docs: http://127.0.0.1:8001/docs  (automatic OpenAPI documentation)
 """
 from __future__ import annotations
 
-import logging
 import os
+
+# Must run before numpy/opencv/torch are imported anywhere (directly or via
+# clip_engine/object_detector/ocr_detector below) — this process now loads
+# THREE PyTorch models (YOLO, EasyOCR, CLIP) plus OpenCV's own BLAS-backed
+# ops, and each library defaults to spawning one thread per CPU core for its
+# own work. With safety (CLIP) no longer skippable in the fast profile (see
+# reviewer.py), all four were oversubscribing this machine's cores
+# simultaneously — measured as unrelated stages (quality_checker's plain
+# OpenCV math, nowhere near CLIP) getting ~2x slower the moment CLIP loaded
+# into the process. Capping every backend to a shared, bounded thread count
+# removes the contention; the review still runs in well under 2s.
+_THREADS = str(max(1, min(4, os.cpu_count() or 4)))
+os.environ.setdefault("OMP_NUM_THREADS", _THREADS)
+os.environ.setdefault("MKL_NUM_THREADS", _THREADS)
+os.environ.setdefault("OPENBLAS_NUM_THREADS", _THREADS)
+os.environ.setdefault("NUMEXPR_NUM_THREADS", _THREADS)
+os.environ.setdefault("VECLIB_MAXIMUM_THREADS", _THREADS)
+
+import logging
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -22,10 +41,12 @@ from pydantic import BaseModel, Field
 
 import clip_engine
 import config
+import nsfw_checker
 import object_detector
 import ocr_detector
 import response_formatter
 import reviewer
+import video_metadata
 import video_progress
 import video_reviewer
 
@@ -124,6 +145,60 @@ class ReviewResponse(BaseModel):
     report: Dict[str, Any]
 
 
+class SafetyCheckRequest(BaseModel):
+    image_path: str = Field(..., description="Absolute path to the image on the shared filesystem.")
+    upload_id: Optional[int] = Field(default=None, description="Laravel upload id (echoed back for correlation).")
+
+
+class VideoSafetyCheckRequest(BaseModel):
+    video_path: str = Field(..., description="Absolute path to the video on the shared filesystem.")
+    upload_id: Optional[int] = Field(default=None, description="Laravel upload id (echoed back for correlation).")
+
+
+class SafetyCheckResponse(BaseModel):
+    upload_id: Optional[int] = None
+    flagged: bool
+    flagged_categories: List[str]
+    available: bool
+
+
+def _extract_single_frame(video_path: str, timeout_s: int = 8) -> Optional[str]:
+    """Grab ONE representative frame near the start of the video via a
+    direct ffmpeg call — deliberately NOT video_frames.py's full sampling
+    pipeline (parallel segments, scene detection, dedup — built for
+    thorough multi-frame review, not a sub-2s upload-time check). Returns
+    the temp JPEG path, or None on any failure (ffmpeg missing, corrupt
+    file, timeout) — the caller then reports the check as merely
+    "unavailable", never blocking a legitimate upload over an extraction
+    hiccup.
+    """
+    ffmpeg = video_metadata.find_ffmpeg()
+    if not ffmpeg:
+        return None
+
+    fd, out_path = tempfile.mkstemp(suffix=".jpg", prefix="safety_frame_")
+    os.close(fd)
+
+    def _try_extract(offset_s: str) -> bool:
+        try:
+            result = subprocess.run(
+                [ffmpeg, "-y", "-ss", offset_s, "-i", video_path, "-frames:v", "1", "-q:v", "3", out_path],
+                capture_output=True, timeout=timeout_s,
+            )
+        except Exception:  # noqa: BLE001
+            return False
+        return result.returncode == 0 and os.path.isfile(out_path) and os.path.getsize(out_path) > 0
+
+    # 1s in avoids a black/blank intro frame on most footage; very short
+    # clips (<1s) fail there, so retry at the very first frame.
+    if _try_extract("1") or _try_extract("0"):
+        return out_path
+
+    if os.path.isfile(out_path):
+        os.unlink(out_path)
+    return None
+
+
 class EmbedRequest(BaseModel):
     image_path: str = Field(..., description="Absolute path to the image on the shared filesystem.")
 
@@ -217,6 +292,67 @@ def review(request: ReviewRequest) -> ReviewResponse:
         suggestions=result["suggestions"],
         detected_objects=result["detected_objects"],
         report=result,
+    )
+
+
+@app.post("/safety-check", response_model=SafetyCheckResponse)
+def safety_check(request: SafetyCheckRequest) -> SafetyCheckResponse:
+    """Standalone, minimal-latency safety screen — just the CLIP nsfw check
+    (~0.4s), not the full /review pipeline (quality/OCR/objects/etc, several
+    seconds). Exists so Laravel can screen a file synchronously at UPLOAD
+    time, before it's even saved as a normal draft — see
+    AuthController::uploadAsset(). The full /review's "safety" stage still
+    runs again at Submit as a second gate; this is deliberately cheap enough
+    to sit in the upload request's critical path without a noticeable delay.
+    """
+    if not os.path.isfile(request.image_path):
+        raise HTTPException(status_code=404, detail=f"File not found: {request.image_path}")
+    try:
+        result = nsfw_checker.check_nsfw(request.image_path)
+    except Exception as exc:  # noqa: BLE001 - surface a clean 500 to Laravel
+        logging.exception("Safety check failed for %s", request.image_path)
+        raise HTTPException(status_code=500, detail=f"Safety check failed: {exc}") from exc
+
+    return SafetyCheckResponse(
+        upload_id=request.upload_id,
+        flagged=bool(result.get("flagged", False)),
+        flagged_categories=result.get("flagged_categories", []),
+        available=bool(result.get("available", False)),
+    )
+
+
+@app.post("/safety-check-video", response_model=SafetyCheckResponse)
+def safety_check_video(request: VideoSafetyCheckRequest) -> SafetyCheckResponse:
+    """Upload-time safety screen for video — extracts ONE frame near the
+    start (see _extract_single_frame) and runs the same CLIP nsfw check
+    images use, instead of the full multi-frame /review/video pipeline.
+    Fast enough to sit in the upload request's critical path. The full
+    /review/video still re-checks safety on the proper cover frame at
+    Submit as a second, mandatory gate (ReviewReportService::store()).
+    """
+    if not os.path.isfile(request.video_path):
+        raise HTTPException(status_code=404, detail=f"File not found: {request.video_path}")
+
+    frame_path = _extract_single_frame(request.video_path)
+    if frame_path is None:
+        return SafetyCheckResponse(upload_id=request.upload_id, flagged=False, flagged_categories=[], available=False)
+
+    try:
+        result = nsfw_checker.check_nsfw(frame_path)
+    except Exception as exc:  # noqa: BLE001 - surface a clean 500 to Laravel
+        logging.exception("Video safety check failed for %s", request.video_path)
+        raise HTTPException(status_code=500, detail=f"Safety check failed: {exc}") from exc
+    finally:
+        try:
+            os.unlink(frame_path)
+        except OSError:
+            pass
+
+    return SafetyCheckResponse(
+        upload_id=request.upload_id,
+        flagged=bool(result.get("flagged", False)),
+        flagged_categories=result.get("flagged_categories", []),
+        available=bool(result.get("available", False)),
     )
 
 

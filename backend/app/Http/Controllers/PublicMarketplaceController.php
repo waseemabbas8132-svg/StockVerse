@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Resources\PublishedImageResource;
+use App\Models\DashboardPost;
 use App\Models\Plan;
 use App\Models\Upload;
 use App\Models\UploadMetadata;
@@ -103,6 +104,28 @@ class PublicMarketplaceController extends Controller
         return response()->json([
             'plans' => $plans,
             'currency' => config('marketplace.currency'),
+        ]);
+    }
+
+    /**
+     * GET /api/public/dashboard-posts — the contributor dashboard's hero
+     * section (admin-managed via AdminDashboardPostController). The same
+     * rows feed both the rotating carousel banner and the stacked side
+     * list — oldest-created first, so a newly added post appears at the
+     * end of the list/carousel rather than reordering what's already there.
+     */
+    public function dashboardPosts(): JsonResponse
+    {
+        return response()->json([
+            'items' => DashboardPost::orderBy('id')->get()->map(fn ($post) => [
+                'id' => $post->id,
+                'title' => $post->title,
+                'description' => $post->description,
+                'image_url' => asset($post->image_path),
+                'cta_label' => $post->cta_label,
+                'cta_url' => $post->cta_url,
+                'is_video_style' => $post->is_video_style,
+            ]),
         ]);
     }
 

@@ -7,7 +7,31 @@ import ContributorSidebar from '../components/ContributorSidebar';
 import Toast from '../components/Toast';
 import './ContributorDashboard.css';
 
-const EMPTY_FORM = { type: 'model', subject_name: '', notes: '', document: null, upload_ids: [] };
+const EMPTY_FORM = {
+  type: 'model',
+  subject_name: '',
+  notes: '',
+  document: null,
+  upload_ids: [],
+  model_ethnicity: '',
+  model_age_range: '',
+  model_gender: '',
+};
+
+const MODEL_ETHNICITIES = [
+  'Asian', 'Black / African descent', 'Hispanic / Latino', 'Middle Eastern',
+  'Native American / Indigenous', 'Pacific Islander', 'White / Caucasian', 'Mixed / Other', 'Prefer not to say',
+];
+const MODEL_AGE_RANGES = ['Under 18', '18–24', '25–34', '35–44', '45–54', '55–64', '65+'];
+const MODEL_GENDERS = ['Female', 'Male', 'Non-binary', 'Prefer not to say'];
+
+/** Which downloadable paper template applies to the current form selection. */
+const paperFormFor = (form) => {
+  if (form.type === 'property') return '/legal-forms/property-release-template.html';
+  return form.model_age_range === 'Under 18'
+    ? '/legal-forms/minor-release-template.html'
+    : '/legal-forms/model-release-template.html';
+};
 
 /** Shutterstock's "Manage releases": model/property release documents, each linkable to many assets from the same shoot. */
 export default function ContributorReleases() {
@@ -63,6 +87,11 @@ export default function ContributorReleases() {
       formData.append('subject_name', form.subject_name.trim());
       if (form.notes.trim()) formData.append('notes', form.notes.trim());
       if (form.document) formData.append('document', form.document);
+      if (form.type === 'model') {
+        if (form.model_ethnicity) formData.append('model_ethnicity', form.model_ethnicity);
+        if (form.model_age_range) formData.append('model_age_range', form.model_age_range);
+        if (form.model_gender) formData.append('model_gender', form.model_gender);
+      }
       form.upload_ids.forEach((id) => formData.append('upload_ids[]', id));
 
       const { data } = await api.post('/contributor/releases', formData, {
@@ -266,6 +295,51 @@ export default function ContributorReleases() {
                 />
               </div>
 
+              {form.type === 'model' && (
+                <div className="space-y-3 rounded-xl bg-slate-50 p-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">Model ethnicity</label>
+                    <select
+                      value={form.model_ethnicity}
+                      onChange={(event) => setForm((current) => ({ ...current, model_ethnicity: event.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                    >
+                      <option value="">Select</option>
+                      {MODEL_ETHNICITIES.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">Model age</label>
+                    <select
+                      value={form.model_age_range}
+                      onChange={(event) => setForm((current) => ({ ...current, model_age_range: event.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                    >
+                      <option value="">Select</option>
+                      {MODEL_AGE_RANGES.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                    {form.model_age_range === 'Under 18' && (
+                      <p className="mt-1.5 text-xs font-medium text-amber-700">
+                        Models under 18 need a Minor Release signed by a parent or legal guardian, not a standard Model Release.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">Model gender</label>
+                    <select
+                      value={form.model_gender}
+                      onChange={(event) => setForm((current) => ({ ...current, model_gender: event.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                    >
+                      <option value="">Select</option>
+                      {MODEL_GENDERS.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">Notes (optional)</label>
                 <textarea
@@ -310,6 +384,15 @@ export default function ContributorReleases() {
                   </div>
                 </div>
               )}
+
+              <a
+                href={paperFormFor(form)}
+                target="_blank"
+                rel="noreferrer"
+                className="block text-center text-xs font-semibold text-blue-600 hover:underline"
+              >
+                Download paper form
+              </a>
             </div>
 
             <div className="mt-5 flex gap-2">
@@ -342,6 +425,11 @@ export default function ContributorReleases() {
                   {activeRelease.type} release
                 </span>
                 <h2 className="mt-2 text-lg font-bold text-slate-900">{activeRelease.subject_name}</h2>
+                {(activeRelease.model_ethnicity || activeRelease.model_age_range || activeRelease.model_gender) && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {[activeRelease.model_age_range, activeRelease.model_gender, activeRelease.model_ethnicity].filter(Boolean).join(' · ')}
+                  </p>
+                )}
                 {activeRelease.notes && <p className="mt-1 text-xs text-slate-500">{activeRelease.notes}</p>}
                 {activeRelease.document_url && (
                   <a href={activeRelease.document_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline">

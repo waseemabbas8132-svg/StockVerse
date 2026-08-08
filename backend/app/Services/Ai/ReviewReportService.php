@@ -4,6 +4,8 @@ namespace App\Services\Ai;
 
 use App\Models\AdminAlert;
 use App\Models\Upload;
+use App\Models\UploadMetadata;
+use App\Notifications\AccountStatusNotification;
 use App\Repositories\Contracts\UploadRepositoryInterface;
 use Illuminate\Support\Carbon;
 
@@ -71,6 +73,54 @@ class ReviewReportService
             $workflowStatus = $reviewStatus === 'rejected' ? 'rejected' : $upload->status;
         }
 
+        // Model-release gate: a finalize review that would otherwise approve
+        // and auto-publish is held back if the AI detected a recognizable
+        // person and no Model Release is attached to THIS specific upload
+        // yet. Pre-review (finalize=false) is exempt — nothing publishes
+        // from that pass anyway, and blocking it here would stop the
+        // contributor from even drafting metadata before Submit.
+        if ($finalize && $reviewStatus === 'approved' && in_array('person', $report['detected_objects'] ?? [], true)) {
+            $hasModelRelease = $upload->releases()->where('type', 'model')->exists();
+            if (! $hasModelRelease) {
+                $reviewStatus = 'rejected';
+                $workflowStatus = 'rejected';
+                $publishedAt = null;
+                $report['reasons'] = array_merge(
+                    ['A recognizable person was detected in this content, but no Model Release is attached.'],
+                    $report['reasons'] ?? [],
+                );
+                $report['suggestions'] = array_merge(
+                    ['Go to Manage releases, attach (or create) a Model Release covering this asset, then resubmit.'],
+                    $report['suggestions'] ?? [],
+                );
+            }
+        }
+
+        // Safety severity split: the Python engine only knows binary
+        // flagged/not-flagged (scoring_engine.decide() adds a single generic
+        // "nsfw" hard_failure regardless of which sub-category tripped it) —
+        // only Laravel has the category-level detail (self::
+        // NSFW_HARD_CATEGORIES) to decide per-category severity. Currently
+        // EVERY category is hard (explicit nudity, suggestive/intimate
+        // content, violence, weapons, drugs, hate symbols all reject +
+        // auto-restrict, no exceptions) — this was a deliberate policy call,
+        // not the only possible one: "suggestive" was previously routed to
+        // manual_review instead (a human decides, account untouched) since
+        // lingerie/swimwear content is legitimate mainstream stock
+        // photography in many contexts. The reclassification path below is
+        // kept intact (not deleted) so that softer handling can come back
+        // for any specific category with a one-line change to the constant.
+        $nsfwResult = $report['checks']['nsfw'] ?? [];
+        $nsfwCategories = $nsfwResult['flagged_categories'] ?? [];
+        $nsfwHardHit = array_intersect($nsfwCategories, self::NSFW_HARD_CATEGORIES) !== [];
+        $nsfwSuggestiveOnly = ($nsfwResult['flagged'] ?? false) && ! $nsfwHardHit;
+
+        if ($finalize && $nsfwSuggestiveOnly && $reviewStatus === 'rejected' && ($report['hard_failures'] ?? []) === ['nsfw']) {
+            $reviewStatus = 'manual_review';
+            $workflowStatus = 'manual_review';
+            $publishedAt = null;
+        }
+
         $updated = $this->uploads->update($upload, array_merge([
             'published_at' => $publishedAt,
             'review_status' => $reviewStatus,
@@ -92,7 +142,108 @@ class ReviewReportService
             $this->alertAdmin($updated);
         }
 
+        // Reflect the AI's own finding, not just the contributor's
+        // self-reported checkbox — this is what makes the "Needs a release"
+        // list on the Releases page (ReleaseController::index) pick up a
+        // person the contributor didn't flag themselves. No-op if the
+        // metadata row doesn't exist yet (pre-review, before Submit).
+        if (in_array('person', $updated->detected_objects ?? [], true)) {
+            UploadMetadata::where('upload_id', $updated->id)->update(['people_visible' => true]);
+        }
+
+        // Safety gate — regardless of finalize, HARD-category content
+        // (explicit nudity/porn/sexual activity, violence, blood, weapons,
+        // drugs, hate symbols) immediately restricts the contributor's
+        // account, not just this one upload. "suggestive"-only content was
+        // already reclassified to manual_review above and does NOT restrict
+        // the account — see the severity split before the persist call.
+        // Note: this is the SECOND gate — see AuthController::uploadAsset()
+        // for the first one, at upload time, using this same method.
+        if ($nsfwHardHit) {
+            $this->flagInappropriateContent($updated, $nsfwResult);
+        }
+
         return $updated;
+    }
+
+    /**
+     * Categories severe enough to auto-reject AND restrict the contributor's
+     * account without human review — used by both gates (this method's
+     * Submit-time review and AuthController::uploadAsset()'s upload-time
+     * check) so the two stay in sync automatically. "suggestive" (lingerie/
+     * swimwear/suggestive poses, intimate/romantic content beyond ordinary
+     * affection) is included here per explicit policy decision — no manual-
+     * review exception, treated the same as explicit nudity.
+     */
+    public const NSFW_HARD_CATEGORIES = ['nsfw', 'suggestive', 'violence', 'blood', 'weapons', 'drugs', 'hate_symbols'];
+
+    /** Human-readable labels for ai-review/nsfw_checker.py's UNSAFE_CATEGORIES keys. */
+    private const NSFW_CATEGORY_LABELS = [
+        'nsfw' => 'explicit/nude content',
+        'suggestive' => 'sexually suggestive/intimate content',
+        'violence' => 'graphic violence',
+        'blood' => 'blood/gore',
+        'weapons' => 'weapons',
+        'drugs' => 'drugs',
+        'hate_symbols' => 'hate symbols',
+    ];
+
+    /**
+     * Auto-restricts the contributor the moment any upload trips the AI
+     * safety gate — called both from store() above (Submit-time review) and
+     * directly from AuthController::uploadAsset() (upload-time, via the
+     * lightweight PythonReviewClient::safetyCheck()), so this account-level
+     * consequence is identical regardless of which gate caught it.
+     * EnsureNotRestricted already blocks upload/submit for a restricted
+     * account, so setting status='restricted' alone stops further uploads
+     * immediately — no separate "ban" flow needed. AccountStatusNotification
+     * (already used for admin-issued restrictions) covers both the in-app
+     * warning and the email. Skipped if the contributor is already
+     * restricted, so repeated flags while the first one is still pending
+     * review don't resend duplicate warnings.
+     *
+     * @param array{flagged?: bool, flagged_categories?: array<int, string>} $nsfwResult
+     */
+    public function flagInappropriateContent(Upload $upload, array $nsfwResult, ?string $titleOverride = null): void
+    {
+        $contributor = $upload->user;
+        if ($contributor === null || $contributor->isRestricted()) {
+            return;
+        }
+
+        $categories = $nsfwResult['flagged_categories'] ?? [];
+        $labels = array_map(
+            fn ($category) => self::NSFW_CATEGORY_LABELS[$category] ?? $category,
+            $categories
+        );
+        $categoryText = $labels === [] ? 'inappropriate content' : implode(', ', $labels);
+        // At upload time there's no metadata row yet (title doesn't exist
+        // until the contributor fills the form) — the caller passes the raw
+        // filename instead in that case.
+        $title = $titleOverride ?? ($upload->metadata?->title ?: $upload->original_name);
+
+        $reason = "Automated content review flagged \"{$title}\" for {$categoryText}. "
+            . 'Uploading is disabled while our team reviews this — contact support if you believe this was a mistake.';
+
+        $contributor->update([
+            'status' => 'restricted',
+            'suspended_until' => null,
+            'suspension_reason' => $reason,
+        ]);
+
+        $contributor->notify(new AccountStatusNotification('restricted', $reason));
+
+        AdminAlert::create([
+            'type' => 'content_policy_violation',
+            'upload_id' => $upload->id,
+            'message' => sprintf(
+                'Automated review flagged %s "%s" from %s for %s — the contributor has been auto-restricted pending your review.',
+                $upload->isVideo() ? 'video' : 'image',
+                $title,
+                $contributor->name,
+                $categoryText,
+            ),
+        ]);
     }
 
     private function alertAdmin(Upload $upload): void

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import api from '../services/api';
 
-const POLL_INTERVAL_MS = 2500;
+const POLL_INTERVAL_MS = 1000;
 
 /**
  * Poll while any image is in the AI pipeline and live-update review fields in

@@ -198,7 +198,7 @@ export default function LandingHeader({ dashboardPath, role }) {
         </div>
 
         <div className="ml-auto flex items-center gap-4">
-          <button type="button" onClick={goToApp} className="hidden text-fs-sm text-slate-300 transition hover:text-white lg:block">Pricing</button>
+          <button type="button" onClick={() => navigate('/pricing')} className="hidden text-fs-sm text-slate-300 transition hover:text-white lg:block">Pricing</button>
           <span className="hidden h-4 w-px bg-slate-700 lg:block" aria-hidden="true" />
           <button type="button" onClick={goToApp} className="hidden items-center gap-1.5 text-fs-sm text-slate-300 transition hover:text-white lg:flex">
             <Folder className="h-4 w-4" /> Boards
@@ -230,7 +230,7 @@ export default function LandingHeader({ dashboardPath, role }) {
               <button key={key} type="button" onClick={() => navigateFrom(key)} className="text-left text-fs-sm font-medium text-slate-200">{MEGA_MENUS[key].label}</button>
             ))}
             <button type="button" onClick={() => navigateFrom('resources')} className="text-left text-fs-sm font-medium text-slate-200">Resources</button>
-            <button type="button" onClick={goToApp} className="text-left text-fs-sm font-medium text-slate-200">Pricing</button>
+            <button type="button" onClick={() => navigate('/pricing')} className="text-left text-fs-sm font-medium text-slate-200">Pricing</button>
             <button type="button" onClick={goToApp} className="text-left text-fs-sm font-medium text-slate-200">Boards</button>
             {!dashboardPath && <button type="button" onClick={() => navigate('/login')} className="text-left text-fs-sm font-medium text-slate-200">Sign in</button>}
           </div>

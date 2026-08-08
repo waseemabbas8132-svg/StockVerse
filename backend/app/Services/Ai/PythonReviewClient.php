@@ -264,6 +264,100 @@ class PythonReviewClient
         return $response->json();
     }
 
+    /**
+     * Minimal-latency safety screen (just the CLIP nsfw check, ~0.4s) — used
+     * synchronously in the upload request itself (AuthController::
+     * uploadAsset) so flagged content never even lands as a normal draft,
+     * instead of only being caught later at Submit. On any failure (service
+     * down, file issue) returns "not flagged" rather than blocking the
+     * upload — an unreachable safety check must never itself become the
+     * reason a legitimate upload fails; Submit-time review is still a
+     * second, mandatory gate regardless.
+     *
+     * @return array{flagged: bool, flagged_categories: array<int, string>, available: bool}
+     */
+    public function safetyCheck(string $imagePath, ?int $uploadId = null): array
+    {
+        $baseUrl = rtrim((string) config('ai.review.url'), '/');
+
+        try {
+            $response = $this->http
+                ->timeout(8)
+                ->acceptJson()
+                ->post("{$baseUrl}/safety-check", [
+                    'image_path' => $imagePath,
+                    'upload_id' => $uploadId,
+                ]);
+        } catch (\Throwable $exception) {
+            Log::warning('Upload-time safety check connection failed', ['upload_id' => $uploadId, 'error' => $exception->getMessage()]);
+
+            return ['flagged' => false, 'flagged_categories' => [], 'available' => false];
+        }
+
+        if ($response->failed()) {
+            Log::warning('Upload-time safety check request failed', [
+                'upload_id' => $uploadId,
+                'status' => $response->status(),
+                'body' => mb_substr($response->body(), 0, 500),
+            ]);
+
+            return ['flagged' => false, 'flagged_categories' => [], 'available' => false];
+        }
+
+        $body = $response->json();
+
+        return [
+            'flagged' => (bool) ($body['flagged'] ?? false),
+            'flagged_categories' => $body['flagged_categories'] ?? [],
+            'available' => (bool) ($body['available'] ?? false),
+        ];
+    }
+
+    /**
+     * Video counterpart of safetyCheck() — the Python side extracts a
+     * single frame near the start (not the full multi-frame pipeline) and
+     * runs the same CLIP check. Longer timeout than the image version to
+     * cover ffmpeg's frame-extraction step; same fail-open behavior.
+     *
+     * @return array{flagged: bool, flagged_categories: array<int, string>, available: bool}
+     */
+    public function safetyCheckVideo(string $videoPath, ?int $uploadId = null): array
+    {
+        $baseUrl = rtrim((string) config('ai.review.url'), '/');
+
+        try {
+            $response = $this->http
+                ->timeout(20)
+                ->acceptJson()
+                ->post("{$baseUrl}/safety-check-video", [
+                    'video_path' => $videoPath,
+                    'upload_id' => $uploadId,
+                ]);
+        } catch (\Throwable $exception) {
+            Log::warning('Upload-time video safety check connection failed', ['upload_id' => $uploadId, 'error' => $exception->getMessage()]);
+
+            return ['flagged' => false, 'flagged_categories' => [], 'available' => false];
+        }
+
+        if ($response->failed()) {
+            Log::warning('Upload-time video safety check request failed', [
+                'upload_id' => $uploadId,
+                'status' => $response->status(),
+                'body' => mb_substr($response->body(), 0, 500),
+            ]);
+
+            return ['flagged' => false, 'flagged_categories' => [], 'available' => false];
+        }
+
+        $body = $response->json();
+
+        return [
+            'flagged' => (bool) ($body['flagged'] ?? false),
+            'flagged_categories' => $body['flagged_categories'] ?? [],
+            'available' => (bool) ($body['available'] ?? false),
+        ];
+    }
+
     public function isHealthy(): bool
     {
         try {

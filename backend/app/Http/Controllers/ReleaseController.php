@@ -71,6 +71,10 @@ class ReleaseController extends Controller
             'document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             'upload_ids' => ['nullable', 'array'],
             'upload_ids.*' => ['integer'],
+            // Model-release-only demographics — ignored/null for property releases.
+            'model_ethnicity' => ['nullable', 'string', 'max:100'],
+            'model_age_range' => ['nullable', 'string', 'max:50'],
+            'model_gender' => ['nullable', 'string', 'max:50'],
         ]);
 
         $filePath = null;
@@ -84,6 +88,9 @@ class ReleaseController extends Controller
             'subject_name' => $validated['subject_name'],
             'notes' => $validated['notes'] ?? null,
             'file_path' => $filePath,
+            'model_ethnicity' => $validated['type'] === 'model' ? ($validated['model_ethnicity'] ?? null) : null,
+            'model_age_range' => $validated['type'] === 'model' ? ($validated['model_age_range'] ?? null) : null,
+            'model_gender' => $validated['type'] === 'model' ? ($validated['model_gender'] ?? null) : null,
         ]);
 
         if (! empty($validated['upload_ids'])) {
@@ -186,6 +193,9 @@ class ReleaseController extends Controller
             'type' => $release->type,
             'subject_name' => $release->subject_name,
             'notes' => $release->notes,
+            'model_ethnicity' => $release->model_ethnicity,
+            'model_age_range' => $release->model_age_range,
+            'model_gender' => $release->model_gender,
             'document_url' => $release->file_path ? asset($release->file_path) : null,
             'uploads_count' => $release->uploads_count ?? $release->uploads()->count(),
             'created_at' => $release->created_at->toIso8601String(),

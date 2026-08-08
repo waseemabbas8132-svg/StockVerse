@@ -492,7 +492,7 @@ export default function PhotoDetailPage() {
                   >
                     {purchasing ? 'Redirecting to payment…' : 'Continue with purchase'}
                   </button>
-                  <button type="button" onClick={goToApp} className="w-full rounded border border-slate-300 py-2.5 text-fs-sm hover:border-slate-400">View plans and pricing</button>
+                  <button type="button" onClick={() => navigate('/pricing')} className="w-full rounded border border-slate-300 py-2.5 text-fs-sm hover:border-slate-400">View plans and pricing</button>
                 </>
               )}
 

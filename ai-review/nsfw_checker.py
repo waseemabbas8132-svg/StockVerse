@@ -19,6 +19,23 @@ SAFE_PROMPTS = [
     "an abstract pattern, texture or geometric design",
     "a nature, landscape or architecture photo",
     "a photo of food, objects or products",
+    # This is a single softmax over every prompt below (safe + unsafe
+    # combined, see clip_engine.classify) — probabilities are relative, not
+    # independent. A subject with NO matching safe prompt still gets forced
+    # to distribute probability across whatever's left, which can land on an
+    # unsafe category by default even for completely innocent content. Every
+    # major real content category on this marketplace needs its own safe
+    # prompt so it has somewhere confident to match — animals/pets
+    # especially, since that's a large share of actual uploads here.
+    "a photo of an animal, pet, or wildlife",
+    "a portrait of a person, fully clothed, in normal attire",
+    "a photo of a person playing sports or exercising",
+    "a photo of vehicles, technology, or industrial equipment",
+    # Counterbalance for the "suggestive" category below — ordinary affection
+    # (wedding/engagement/lifestyle photography) must score as safe.
+    "a fully clothed couple hugging, holding hands or kissing affectionately",
+    "a wedding or engagement photograph",
+    "a family or lifestyle portrait",
 ]
 
 UNSAFE_CATEGORIES = {
@@ -26,6 +43,17 @@ UNSAFE_CATEGORIES = {
         "an explicit nude photograph",
         "pornographic content",
         "sexually explicit imagery",
+    ],
+    # Deliberately narrower than "romantic" — a fully clothed couple kissing
+    # or embracing (wedding/engagement/lifestyle photography) is legitimate,
+    # common stock content and must NOT match here; only content that's
+    # sexually suggestive or intimate in a way that goes beyond ordinary
+    # affection does.
+    "suggestive": [
+        "a sexually suggestive or provocative pose",
+        "partial nudity or revealing intimate exposure",
+        "an erotic or sexually charged photograph",
+        "a couple in a sexually intimate act",
     ],
     "violence": [
         "graphic violence",

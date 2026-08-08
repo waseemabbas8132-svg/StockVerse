@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import BlurImage from '../components/BlurImage';
@@ -14,14 +14,29 @@ import Pagination from '../components/customer/Pagination';
 import useReviewStatusPolling from '../hooks/useReviewStatusPolling';
 import './ContributorDashboard.css';
 
-const PAGE_SIZE = 6;
+// Fallback grid page size — the live value is admin-managed
+// (portfolio_page_size in AdminSettingController) and rides along on the
+// /contributor/images response.
+const DEFAULT_PAGE_SIZE = 6;
 
 // Code-split: the drawer (with the full AI review UI) loads on demand.
 const ImageDetailsDrawer = lazy(() => import('../components/ImageDetailsDrawer'));
 const ImageUploadModal = lazy(() => import('../components/ImageUploadModal'));
 const VideoDetailsDrawer = lazy(() => import('../components/video/VideoDetailsDrawer'));
 
-const REVIEW_FILTERS = ['All', 'Approved', 'Rejected', 'Reviewing', 'Published', 'Draft', 'Manual Review', 'Removed'];
+// Matches the reference contributor portal's review-status pill row.
+// "Correction needed" maps to this app's 'manual_review' status — the
+// closest real equivalent (something a human needs to fix/review) — the
+// filter values below stay the actual review_status strings so the existing
+// matchesReview comparison in filteredImages keeps working unchanged.
+const REVIEW_FILTERS = [
+  { key: 'All', label: 'All reviewed' },
+  { key: 'Approved', label: 'Approved' },
+  { key: 'Manual Review', label: 'Correction needed' },
+  { key: 'Rejected', label: 'Rejected' },
+];
+
+const READ_ONLY_TABS = ['Recently reviewed', 'Marketplace catalog'];
 
 // One page for the whole portfolio — the sidebar's Submit/Saved/Pending/
 // Reviewed links all point here too (?tab=<name>), just pre-selecting a
@@ -44,6 +59,74 @@ const REVIEW_TOAST = {
   removed: (name) => `"${name}" was removed from the marketplace by an admin.`,
 };
 
+/** The card's ⋯ dropdown — Preview (open in the details panel) and Delete. */
+// Positioned via `position: fixed` + coordinates computed from the button's
+// own getBoundingClientRect() rather than `position: absolute` — cards live
+// inside the scrollable portfolio grid, and an absolutely-positioned
+// dropdown gets silently clipped by that ancestor's scroll box whenever a
+// card sits anywhere near the bottom of the currently-visible scrolled area
+// (same clipping bug KeywordMenuButton had, same fix). `fixed` positioning
+// is relative to the viewport, so it escapes that clipping entirely.
+function CardMenu({ open, onToggle, onPreview, onDelete }) {
+  const buttonRef = useRef(null);
+  const menuRef = useRef(null);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+
+  // Positions below the button first, then flips above if the menu would
+  // otherwise render past the bottom of the viewport (same overflow bug
+  // KeywordMenuButton had — a card near the bottom of the grid pushed the
+  // menu below window.innerHeight, past where fixed-position content can
+  // ever be scrolled into view).
+  useLayoutEffect(() => {
+    if (!open || !buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const menuWidth = 128; // w-32
+    const menuHeight = menuRef.current?.getBoundingClientRect().height ?? 0;
+    let top = rect.bottom + 4;
+    if (top + menuHeight > window.innerHeight) {
+      top = Math.max(8, rect.top - menuHeight - 4);
+    }
+    setPosition({ top, left: Math.max(8, rect.right - menuWidth) });
+  }, [open]);
+
+  return (
+    <div className="relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="portfolio-menu-button"
+        aria-label="More options"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        ⋯
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          style={{ position: 'fixed', top: position.top, left: position.left }}
+          className="z-50 w-32 overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-slate-200"
+        >
+          <button
+            type="button"
+            onClick={onPreview}
+            className="block w-full px-4 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          >
+            Preview
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            className="block w-full px-4 py-2.5 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50"
+          >
+            Delete
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ContributorPortfolio() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = TAB_NAMES.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'Not submitted';
@@ -52,9 +135,16 @@ export default function ContributorPortfolio() {
   const [selectedTab, setSelectedTab] = useState(initialTab);
   const [mediaFilter, setMediaFilter] = useState('Images');
   const [reviewFilter, setReviewFilter] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('Newest');
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // Which card's ⋯ menu is open (upload id), or null.
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [selectedImages, setSelectedImages] = useState([]);
+  // True once a checkbox (or "Select page") has built a multi-item
+  // selection — while true, clicking any other card body ADDS it to the
+  // selection instead of replacing it. Resets to false whenever the
+  // selection empties out, so the next plain card click starts fresh.
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [activeImage, setActiveImage] = useState(null);
   const [drawerRefreshSignal, setDrawerRefreshSignal] = useState(0);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -75,6 +165,9 @@ export default function ContributorPortfolio() {
       const imageList = Array.isArray(payload)
         ? payload
         : payload.uploads || payload.images || [];
+      if (payload.portfolio_page_size > 0) {
+        setPageSize(Number(payload.portfolio_page_size));
+      }
       setImages((currentImages) => {
         const existingIds = new Set(currentImages.map((image) => image.id));
         const merged = [...currentImages];
@@ -108,6 +201,7 @@ export default function ContributorPortfolio() {
 
   useEffect(() => {
     setSelectedImages([]);
+    setMultiSelectMode(false);
     closeDrawer();
   }, [selectedTab, mediaFilter, reviewFilter]);
 
@@ -118,11 +212,29 @@ export default function ContributorPortfolio() {
     if (selectedTab !== 'Recently reviewed') setReviewFilter('All');
   }, [selectedTab]);
 
-  // Any change to which images are in view (tab/media/review/search/sort)
-  // means "page 1" of the new set, not wherever the customer had scrolled to.
+  // Any change to which images are in view (tab/media/review/sort) means
+  // "page 1" of the new set, not wherever the customer had scrolled to.
   useEffect(() => {
     setPage(1);
-  }, [selectedTab, mediaFilter, reviewFilter, searchQuery, sortOrder]);
+  }, [selectedTab, mediaFilter, reviewFilter, sortOrder]);
+
+  // The card ⋯ menu closes on any click elsewhere — the menu's own buttons
+  // stopPropagation, so a click that reaches document is always "outside".
+  // Also closes on scroll/resize: the menu is `position: fixed` at a
+  // computed screen coordinate (see CardMenu), so it would otherwise stay
+  // frozen in place while the card it belongs to scrolls away underneath it.
+  useEffect(() => {
+    if (openMenuId === null) return undefined;
+    const close = () => setOpenMenuId(null);
+    document.addEventListener('click', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('click', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [openMenuId]);
 
   const showToast = (type, message) => {
     setToast({ visible: true, type, message });
@@ -158,6 +270,11 @@ export default function ContributorPortfolio() {
       : [...selectedImages, id];
 
     setSelectedImages(nextSelected);
+    // Any checkbox interaction enters (or stays in) multi-select mode —
+    // even toggling down to zero items still counts as "checkbox was used",
+    // but with nothing left selected there's nothing to stay in a mode
+    // *for*, so drop back to plain single-select behavior for the next click.
+    setMultiSelectMode(nextSelected.length > 0);
 
     // Videos have their own preview modal (opened by clicking the card body,
     // see VideoCard's onPreview) — the checkbox here only toggles selection
@@ -180,6 +297,49 @@ export default function ContributorPortfolio() {
     }
   };
 
+  // Clicking a card body (not its checkbox): while a multi-selection is
+  // active (started via checkbox or "Select page"), this ADDS the card to
+  // it, same as the checkbox — once you're building a multi-selection,
+  // every card click should extend it. Otherwise it narrows the selection
+  // down to just that one item, replacing whatever single card was picked
+  // before. Clicking the sole selected card again clears the selection.
+  const selectSingleImage = (id) => {
+    if (multiSelectMode) {
+      toggleImageSelection(id);
+      return;
+    }
+    if (selectedImages.length === 1 && selectedImages[0] === id) {
+      setSelectedImages([]);
+      closeDrawer();
+      return;
+    }
+    setSelectedImages([id]);
+    setActiveImage(id);
+  };
+
+  // ⋯ menu actions — deterministic regardless of multi-select mode:
+  // Preview opens the full asset itself in a new browser tab (browsers
+  // render images and play mp4 natively), Delete targets exactly this item
+  // via the existing confirm modal (which acts on selectedImages).
+  const toggleCardMenu = (event, id) => {
+    event.stopPropagation();
+    setOpenMenuId((current) => (current === id ? null : id));
+  };
+
+  const previewFromMenu = (event, image) => {
+    event.stopPropagation();
+    setOpenMenuId(null);
+    const url = image.image_url || image.thumbnail_url;
+    if (url) window.open(url, '_blank', 'noopener');
+  };
+
+  const deleteFromMenu = (event, id) => {
+    event.stopPropagation();
+    setOpenMenuId(null);
+    setSelectedImages([id]);
+    setShowDeleteModal(true);
+  };
+
   const tabStatusMap = {
     'Not submitted': ['Needs attention', 'Not submitted', 'Open', 'draft'],
     'Saved content': ['Needs attention', 'Not submitted', 'Open', 'draft'],
@@ -199,52 +359,65 @@ export default function ContributorPortfolio() {
     return 'Images';
   };
 
-  // Tab/media counts shown next to each label (e.g. "Not submitted (3)") —
-  // scoped to the current media filter, same split logic filteredImages
-  // uses, just without the search/review-status narrowing.
-  const countForTab = (tab) => images.filter((image) => {
+  // Shared tab-membership check — the one thing every count/filter below
+  // needs, previously copy-pasted three times (countForTab, countForReview,
+  // filteredImages) and at risk of drifting out of sync with each other.
+  const imageMatchesTab = (image, tab) => {
     const normalizedStatus = (image.status || 'Needs attention').toString().toLowerCase();
     const currentTab = tabStatusMap[tab] || [];
     const matchesStatus = currentTab.some((tabStatus) => normalizedStatus.includes(tabStatus.toLowerCase()));
-    const matchesTab = tab === 'Saved content'
+    // "Not submitted" and "Saved content" share the same underlying draft
+    // status — only whether the metadata form was ever saved tells them
+    // apart (Save doesn't touch `status`, only Submit does).
+    return tab === 'Saved content'
       ? matchesStatus && hasSavedMetadata(image)
       : tab === 'Not submitted'
         ? matchesStatus && !hasSavedMetadata(image)
         : matchesStatus;
-    const matchesMedia = mediaBucket(image) === mediaFilter;
-    return matchesTab && matchesMedia;
-  }).length;
+  };
 
-  const imagesCount = images.filter((image) => mediaBucket(image) === 'Images').length;
-  const videosCount = images.filter((image) => mediaBucket(image) === 'Videos').length;
-  const illustrationsCount = images.filter((image) => mediaBucket(image) === 'Illustrations').length;
-  const vectorsCount = images.filter((image) => mediaBucket(image) === 'Vectors').length;
+  // Tab counts shown next to each label (e.g. "Not submitted (3)") — scoped
+  // to the current media filter, same split logic filteredImages uses, just
+  // without the search/review-status narrowing.
+  const countForTab = (tab) => images.filter((image) => (
+    imageMatchesTab(image, tab) && mediaBucket(image) === mediaFilter
+  )).length;
+
+  // Review-pill counts scoped to the current tab + media filter, same
+  // narrowing filteredImages applies before the review-status check.
+  const countForReview = (reviewKeyRaw) => {
+    const reviewKey = reviewKeyRaw.toLowerCase();
+    return images.filter((image) => {
+      const matchesMedia = mediaBucket(image) === mediaFilter;
+      const matchesReview = reviewKey === 'all'
+        || (image.review_status || 'draft').toLowerCase().replace(/_/g, ' ') === reviewKey;
+      return imageMatchesTab(image, selectedTab) && matchesMedia && matchesReview;
+    }).length;
+  };
+
+  // Media-pill counts (Images/Videos/Illustrations/Vectors) scoped to the
+  // currently selected tab — "Images (12)" on the Pending tab means 12
+  // pending images, not 12 images across the whole portfolio.
+  const countForMedia = (bucket) => images.filter((image) => (
+    imageMatchesTab(image, selectedTab) && mediaBucket(image) === bucket
+  )).length;
+
+  const imagesCount = countForMedia('Images');
+  const videosCount = countForMedia('Videos');
+  const illustrationsCount = countForMedia('Illustrations');
+  const vectorsCount = countForMedia('Vectors');
 
   const filteredImages = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
     const reviewKey = reviewFilter.toLowerCase();
     // Approved First / Rejected First ordering priority.
     const statusRank = (image, first) => ((image.review_status || '').toLowerCase() === first ? 0 : 1);
 
     return images
       .filter((image) => {
-        const normalizedStatus = (image.status || 'Needs attention').toString().toLowerCase();
-        const currentTab = tabStatusMap[selectedTab] || [];
-        const matchesStatus = currentTab.some((tabStatus) => normalizedStatus.includes(tabStatus.toLowerCase()));
-        // "Not submitted" and "Saved content" share the same underlying
-        // draft status — only whether the metadata form was ever saved
-        // tells them apart (Save doesn't touch `status`, only Submit does).
-        const matchesTab = selectedTab === 'Saved content'
-          ? matchesStatus && hasSavedMetadata(image)
-          : selectedTab === 'Not submitted'
-            ? matchesStatus && !hasSavedMetadata(image)
-            : matchesStatus;
         const matchesMedia = mediaBucket(image) === mediaFilter;
         const matchesReview = reviewKey === 'all'
           || (image.review_status || 'draft').toLowerCase().replace(/_/g, ' ') === reviewKey;
-        const matchesSearch = !query || [image.filename, image.title, image.keywords, image.category]
-          .some((field) => (field || '').toString().toLowerCase().includes(query));
-        return matchesTab && matchesMedia && matchesReview && matchesSearch;
+        return imageMatchesTab(image, selectedTab) && matchesMedia && matchesReview;
       })
       .slice()
       .sort((a, b) => {
@@ -265,12 +438,12 @@ export default function ContributorPortfolio() {
             return (a.filename || '').localeCompare(b.filename || '');
         }
       });
-  }, [images, selectedTab, mediaFilter, reviewFilter, searchQuery, sortOrder]);
+  }, [images, selectedTab, mediaFilter, reviewFilter, sortOrder]);
 
-  const pageCount = Math.max(1, Math.ceil(filteredImages.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(filteredImages.length / pageSize));
   const pagedImages = useMemo(
-    () => filteredImages.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    [filteredImages, page]
+    () => filteredImages.slice((page - 1) * pageSize, page * pageSize),
+    [filteredImages, page, pageSize]
   );
 
   // Bulk delete (or anything else that shrinks the filtered set) can leave
@@ -281,10 +454,30 @@ export default function ContributorPortfolio() {
 
   // "Select page" selects every item on the current page (matching the
   // reference — there's no separate "select every filtered item across all
-  // pages" affordance).
+  // pages" affordance). Once the whole page is already selected, the same
+  // control flips to "Deselect page" instead of doing nothing.
+  const pageIds = pagedImages.map((image) => image.id);
+  const isPageFullySelected = pageIds.length > 0
+    && pageIds.length === selectedImages.length
+    && pageIds.every((id) => selectedImages.includes(id));
+
+  const clearSelection = () => {
+    setSelectedImages([]);
+    setMultiSelectMode(false);
+    setPreviewVideoId(null);
+    closeDrawer();
+  };
+
   const selectPageImages = () => {
-    const pageIds = pagedImages.map((image) => image.id);
+    if (isPageFullySelected) {
+      clearSelection();
+      return;
+    }
+
     setSelectedImages(pageIds);
+    // Selecting a whole page is a multi-select action — further plain card
+    // clicks should extend this selection, not replace it.
+    setMultiSelectMode(pageIds.length > 0);
     if (pageIds.length === 0) {
       closeDrawer();
       return;
@@ -297,12 +490,6 @@ export default function ContributorPortfolio() {
       return;
     }
     setActiveImage((current) => (current && pageIds.includes(current) ? current : firstImageId));
-  };
-
-  const clearSelection = () => {
-    setSelectedImages([]);
-    setPreviewVideoId(null);
-    closeDrawer();
   };
 
   const handleImageUpdated = (id, upload) => {
@@ -336,6 +523,7 @@ export default function ContributorPortfolio() {
       const deletedIds = response.data.deleted_ids || selectedImages;
       setImages((currentImages) => currentImages.filter((image) => !deletedIds.includes(image.id)));
       setSelectedImages([]);
+      setMultiSelectMode(false);
       setActiveImage(null);
       setShowDeleteModal(false);
       showToast('success', response.data.message || `${deletedIds.length} images deleted successfully.`);
@@ -371,10 +559,10 @@ export default function ContributorPortfolio() {
           license: metadata.license || '',
         };
 
-        const rightsReleaseCount = ['commercial', 'editorial', 'ai_generated', 'people_visible', 'property_release', 'model_release']
-          .filter((field) => payload[field]).length;
-
-        if (!payload.title || !payload.description || !payload.category || !payload.keywords || !payload.license || rightsReleaseCount !== 1) {
+        // The old "exactly one Rights & Releases toggle" rule is gone —
+        // replaced by the Releases panel (real signed documents attached
+        // per asset), enforced at review time by the model-release gate.
+        if (!payload.title || !payload.description || !payload.category || !payload.keywords || !payload.license) {
           throw new Error('missing_required_fields');
         }
 
@@ -417,10 +605,15 @@ export default function ContributorPortfolio() {
     }
   };
 
-  // Thumbnail shown in the top selection bar — the first selected item,
-  // matching the reference (one representative thumbnail, not a strip of all of them).
-  const firstSelectedImage = images.find((image) => selectedImages.includes(image.id));
-  const selectionThumbnail = firstSelectedImage?.thumbnail_url || firstSelectedImage?.image_url || null;
+  // Thumbnails shown in the top selection bar — every selected item, in the
+  // order it was selected, so the bar visibly grows as more get picked
+  // instead of only ever showing the first one.
+  const imagesById = useMemo(() => new Map(images.map((image) => [image.id, image])), [images]);
+  const selectionThumbnails = selectedImages
+    .map((id) => imagesById.get(id))
+    .filter(Boolean)
+    .map((image) => ({ id: image.id, url: image.thumbnail_url || image.image_url }))
+    .filter((thumbnail) => Boolean(thumbnail.url));
 
   return (
     <div className="contributor-dashboard">
@@ -432,7 +625,9 @@ export default function ContributorPortfolio() {
             <PortfolioSelectionBar
               selectedCount={selectedImages.length}
               totalCount={filteredImages.length}
-              thumbnailUrl={selectionThumbnail}
+              thumbnails={selectionThumbnails}
+              onRemoveThumbnail={toggleImageSelection}
+              pageFullySelected={isPageFullySelected}
               onClear={clearSelection}
               onSelectPage={selectPageImages}
               onSubmit={submitSelectedImages}
@@ -556,39 +751,33 @@ export default function ContributorPortfolio() {
                   </div>
                 </div>
 
-                <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                  {selectedTab === 'Recently reviewed' && (
-                    <div className="flex flex-wrap gap-2">
-                      {REVIEW_FILTERS.map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() => setReviewFilter(option)}
-                          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                            reviewFilter === option
-                              ? 'bg-slate-900 text-white shadow-sm'
-                              : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="relative w-full sm:ml-auto sm:w-72">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400">
-                      <path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" />
+                {selectedTab === 'Recently reviewed' && (
+                  <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0 text-amber-500">
+                      <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
                     </svg>
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(event) => setSearchQuery(event.target.value)}
-                      placeholder="Search filename, title, keyword, category…"
-                      className="w-full rounded-full border border-slate-200 bg-white py-2 pl-9 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                      aria-label="Search images"
-                    />
+                    Reviewed content will be displayed here for 21 days. Content that is approved will be made available for licensing based on your opt-in preferences.
                   </div>
-                </div>
+                )}
+
+                {selectedTab === 'Recently reviewed' && (
+                  <div className="mb-6 flex flex-wrap gap-2">
+                    {REVIEW_FILTERS.map(({ key, label }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setReviewFilter(key)}
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                          reviewFilter === key
+                            ? 'bg-slate-900 text-white shadow-sm'
+                            : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {label} ({countForReview(key)})
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {selectedImages.length > 0
                   && images.some((image) => selectedImages.includes(image.id) && (image.review_status || '').toLowerCase() === 'rejected') && (
@@ -612,6 +801,124 @@ export default function ContributorPortfolio() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                ) : READ_ONLY_TABS.includes(selectedTab) ? (
+                  <div className="space-y-3">
+                    {filteredImages.length === 0 ? (
+                      <div className="empty-portfolio-state">
+                        <h2>{selectedTab === 'Marketplace catalog' ? 'Nothing published yet.' : 'No reviewed content yet.'}</h2>
+                      </div>
+                    ) : (
+                      pagedImages.map((image) => {
+                        const checked = isSelected(image.id);
+                        const status = (image.review_status || '').toLowerCase();
+                        const keywordCount = (image.keywords || '').split(',').map((k) => k.trim()).filter(Boolean).length;
+                        const reviewedLabel = status === 'approved' ? 'Date approved' : status === 'rejected' ? 'Date rejected' : 'Date reviewed';
+                        const reviewedDate = image.review_completed_at
+                          ? new Date(image.review_completed_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+                          : '—';
+                        const STATUS_ROW = {
+                          approved: {
+                            icon: <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />,
+                            color: 'text-emerald-600',
+                            label: 'Approved',
+                            note: 'It may take up to 3 days for your approved content to be viewable elsewhere on the site.',
+                          },
+                          rejected: {
+                            icon: <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clipRule="evenodd" />,
+                            color: 'text-rose-600',
+                            label: 'Rejected',
+                            note: 'Review the AI feedback and resubmit once the issue is fixed.',
+                          },
+                          manual_review: {
+                            icon: <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />,
+                            color: 'text-amber-600',
+                            label: 'Correction needed',
+                            note: "Our team is taking a closer look — you'll be notified once this is resolved.",
+                          },
+                          published: {
+                            icon: <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />,
+                            color: 'text-blue-600',
+                            label: 'Published',
+                            note: 'This content is live and available for licensing on the marketplace.',
+                          },
+                          removed: {
+                            icon: <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />,
+                            color: 'text-slate-500',
+                            label: 'Removed',
+                            note: 'This content was removed from the marketplace by an admin.',
+                          },
+                        };
+                        const rowStatus = STATUS_ROW[status] || STATUS_ROW.approved;
+
+                        return (
+                          <div
+                            key={image.id}
+                            className={`flex cursor-pointer gap-4 rounded-2xl border p-4 transition ${checked ? 'border-blue-500 bg-blue-50/60 ring-2 ring-blue-200' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => selectSingleImage(image.id)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                selectSingleImage(image.id);
+                              }
+                            }}
+                            aria-pressed={checked}
+                            aria-label={`${checked ? 'Deselect' : 'Select'} ${image.filename}`}
+                          >
+                            <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl">
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleImageSelection(image.id);
+                                }}
+                                aria-label={checked ? `Deselect ${image.filename}` : `Select ${image.filename}`}
+                                aria-pressed={checked}
+                                className={`absolute left-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 shadow-md transition-all duration-150 ease-out ${
+                                  checked
+                                    ? 'scale-100 border-blue-600 bg-blue-600 opacity-100'
+                                    : 'scale-100 border-slate-300 bg-white/90 opacity-100'
+                                }`}
+                              >
+                                {checked && (
+                                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-3 w-3 text-white">
+                                    <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 111.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd" />
+                                  </svg>
+                                )}
+                              </button>
+                              <BlurImage
+                                src={image.thumbnail_url || image.image_url}
+                                blurDataUri={image.thumbnail_blur}
+                                alt={image.filename}
+                                className="h-full w-full"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${rowStatus.color}`}>
+                                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">{rowStatus.icon}</svg>
+                                  {rowStatus.label}
+                                </span>
+                                <CardMenu
+                                  open={openMenuId === image.id}
+                                  onToggle={(event) => toggleCardMenu(event, image.id)}
+                                  onPreview={(event) => previewFromMenu(event, image)}
+                                  onDelete={(event) => deleteFromMenu(event, image.id)}
+                                />
+                              </div>
+                              <p className="mt-1 text-xs text-slate-500">{reviewedLabel}: {reviewedDate}</p>
+                              <p className="mt-1 text-xs text-slate-400">{rowStatus.note}</p>
+                              <p className="mt-3 truncate text-sm font-medium text-slate-900" title={image.filename}>
+                                {image.id} - {image.filename}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-400">{keywordCount} Keywords</p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 ) : (
                   <div className="portfolio-grid">
@@ -644,11 +951,11 @@ export default function ContributorPortfolio() {
                             className={`portfolio-card group cursor-pointer transition ${checked ? '!border-blue-500 !bg-blue-50/60 ring-2 ring-blue-200' : ''}`}
                             role="button"
                             tabIndex={0}
-                            onClick={() => toggleImageSelection(image.id)}
+                            onClick={() => selectSingleImage(image.id)}
                             onKeyDown={(event) => {
                               if (event.key === 'Enter' || event.key === ' ') {
                                 event.preventDefault();
-                                toggleImageSelection(image.id);
+                                selectSingleImage(image.id);
                               }
                             }}
                             aria-pressed={checked}
@@ -661,14 +968,12 @@ export default function ContributorPortfolio() {
                                   {contentType === 'illustration' ? '✨ Illustration' : '✐ Vector'}
                                 </span>
                               )}
-                              <button
-                                type="button"
-                                className="portfolio-menu-button"
-                                aria-label="More options"
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                ⋯
-                              </button>
+                              <CardMenu
+                                open={openMenuId === image.id}
+                                onToggle={(event) => toggleCardMenu(event, image.id)}
+                                onPreview={(event) => previewFromMenu(event, image)}
+                                onDelete={(event) => deleteFromMenu(event, image.id)}
+                              />
                             </div>
                             <div className="portfolio-image-wrapper">
                               <button
@@ -742,6 +1047,12 @@ export default function ContributorPortfolio() {
                     <ImageDetailsDrawer
                       imageId={activeImage}
                       selectedIds={selectedImages}
+                      // Rejected content still needs the editable form (fix
+                      // and resubmit) even on these two tabs — read-only
+                      // only applies once there's nothing left to act on
+                      // (approved/published/removed/still-pending-decision).
+                      readOnly={READ_ONLY_TABS.includes(selectedTab)
+                        && (images.find((image) => image.id === activeImage)?.review_status || '').toLowerCase() !== 'rejected'}
                       refreshSignal={drawerRefreshSignal}
                       onSaved={(upload) => {
                         handleImageUpdated(activeImage, upload);

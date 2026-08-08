@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Award, Bell, Download, LayoutDashboard, Layers, LogOut, Menu, Receipt, ShieldCheck, Users, X } from 'lucide-react';
+import { Award, Bell, Download, FolderTree, Image, LayoutDashboard, Layers, LogOut, Menu, Receipt, ShieldCheck, Users, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import AdminAlertBell from '../AdminAlertBell';
 
@@ -10,6 +10,8 @@ const NAV_ITEMS = [
   { to: '/admin/users', label: 'Manage Users', icon: Users },
   { to: '/admin/plans', label: 'Subscription Plans', icon: Layers },
   { to: '/admin/contributor-levels', label: 'Contributor Levels', icon: Award },
+  { to: '/admin/categories', label: 'Categories', icon: FolderTree },
+  { to: '/admin/dashboard-posts', label: 'Dashboard Posts', icon: Image },
   { to: '/admin/notifications', label: 'Notifications', icon: Bell },
   { to: '/admin/orders', label: 'Orders', icon: Receipt },
   { to: '/admin/downloads', label: 'Downloads', icon: Download },

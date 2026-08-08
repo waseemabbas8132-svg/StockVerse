@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from '../../services/api';
-import useAssetMetadataForm, { ASSET_LICENSES, SUBCATEGORIES_BY_CATEGORY } from '../../hooks/useAssetMetadataForm';
+import useAssetMetadataForm, { ASSET_LICENSES } from '../../hooks/useAssetMetadataForm';
 import AIReviewCard from '../ai/AIReviewCard';
+import KeywordMenuButton from '../KeywordMenuButton';
 import { formatBytes, formatDuration } from '../../utils/videoValidation';
 
 /**
@@ -80,6 +81,7 @@ export default function VideoDetailsDrawer({ videoId, onSaved, onSubmitted, refr
     submitting,
     formState,
     categoryOptions,
+    subcategoryOptions,
     hasSubcategories,
     handleChange,
     setRightsRelease,
@@ -121,6 +123,30 @@ export default function VideoDetailsDrawer({ videoId, onSaved, onSubmitted, refr
   };
 
   const clearAllKeywords = () => keywords.forEach((keyword) => removeKeyword(keyword));
+
+  const copyKeywords = async () => {
+    try {
+      await navigator.clipboard.writeText(keywords.join(', '));
+      setToast(`Copied ${keywords.length} keyword${keywords.length === 1 ? '' : 's'} to the clipboard.`);
+    } catch {
+      setToast('Could not access the clipboard.');
+    }
+  };
+
+  const pasteKeywords = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const parts = text.split(',').map((part) => part.trim()).filter(Boolean);
+      if (parts.length === 0) {
+        setToast('The clipboard has no comma-separated keywords.');
+        return;
+      }
+      parts.forEach((part) => addKeyword(part));
+      setToast(`Added ${parts.length} keyword${parts.length === 1 ? '' : 's'} from the clipboard.`);
+    } catch {
+      setToast('Could not read the clipboard — allow clipboard access and try again.');
+    }
+  };
   const keywordChips = keywords.map((keyword) => (
     <button
       key={keyword}
@@ -228,30 +254,20 @@ export default function VideoDetailsDrawer({ videoId, onSaved, onSubmitted, refr
                       name="sub_category"
                       value={formState.sub_category}
                       onChange={handleChange}
-                      options={SUBCATEGORIES_BY_CATEGORY[formState.category] || []}
-                      disabled={!formState.category}
+                      options={subcategoryOptions}
                     />
-                    {!formState.category && (
-                      <p className="mt-1 text-xs text-slate-400">Choose Category 1 first.</p>
-                    )}
                   </Field>
                 )}
 
                 <div className="border-b border-slate-100 pb-4">
                   <div className="mb-1 flex items-center justify-between">
                     <span className="text-[15px] text-slate-500">Keywords</span>
-                    <button
-                      type="button"
-                      onClick={clearAllKeywords}
-                      disabled={keywords.length === 0}
-                      aria-label="Clear all keywords"
-                      title="Clear all keywords"
-                      className="text-slate-400 transition hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-                        <path d="M10 3a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM10 8.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM10 14a1.5 1.5 0 110 3 1.5 1.5 0 010-3z" />
-                      </svg>
-                    </button>
+                    <KeywordMenuButton
+                      keywordCount={keywords.length}
+                      onCopy={copyKeywords}
+                      onPaste={pasteKeywords}
+                      onClear={clearAllKeywords}
+                    />
                   </div>
                   <input
                     type="text"

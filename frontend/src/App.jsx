@@ -29,6 +29,7 @@ import ContributorDashboard from './pages/ContributorDashboard';
 // containing all three portals. Pure build-output change: same components,
 // same props, same behavior once loaded.
 const SearchResultsPage = lazy(() => import('./pages/SearchResultsPage'));
+const PricingPage = lazy(() => import('./pages/PricingPage'));
 const CategoryPage = lazy(() => import('./pages/CategoryPage'));
 const AllCategoriesPage = lazy(() => import('./pages/AllCategoriesPage'));
 const VideoCategoriesPage = lazy(() => import('./pages/VideoCategoriesPage'));
@@ -45,6 +46,8 @@ const ContributorTaxCenter = lazy(() => import('./pages/ContributorTaxCenter'));
 const ContributorPortfolio = lazy(() => import('./pages/ContributorPortfolio'));
 const ContributorCatalogManager = lazy(() => import('./pages/ContributorCatalogManager'));
 const ContributorReleases = lazy(() => import('./pages/ContributorReleases'));
+const ContributorLegalForms = lazy(() => import('./pages/ContributorLegalForms'));
+const ContributorSupportCenter = lazy(() => import('./pages/ContributorSupportCenter'));
 const ContributorCollections = lazy(() => import('./pages/ContributorCollections'));
 const ContributorContentDetail = lazy(() => import('./pages/ContributorContentDetail'));
 const CustomerDashboard = lazy(() => import('./pages/CustomerDashboard'));
@@ -65,6 +68,8 @@ const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
 const AdminUserProfilePage = lazy(() => import('./pages/AdminUserProfilePage'));
 const AdminPlansPage = lazy(() => import('./pages/AdminPlansPage'));
 const AdminContributorLevelsPage = lazy(() => import('./pages/AdminContributorLevelsPage'));
+const AdminCategoriesPage = lazy(() => import('./pages/AdminCategoriesPage'));
+const AdminDashboardPostsPage = lazy(() => import('./pages/AdminDashboardPostsPage'));
 
 function App() {
   return (
@@ -74,6 +79,7 @@ function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/search" element={<SearchResultsPage />} />
+            <Route path="/pricing" element={<PricingPage />} />
             <Route path="/category/:category" element={<CategoryPage />} />
             <Route path="/categories" element={<AllCategoriesPage />} />
             <Route path="/categories/video" element={<VideoCategoriesPage />} />
@@ -105,6 +111,8 @@ function App() {
             <Route path="/contributor/reviewed" element={<Navigate to="/contributor/portfolio?tab=Recently+reviewed" replace />} />
             <Route path="/contributor/catalog" element={<ProtectedRoute needRole="contributor"><ContributorCatalogManager /></ProtectedRoute>} />
             <Route path="/contributor/releases" element={<ProtectedRoute needRole="contributor"><ContributorReleases /></ProtectedRoute>} />
+            <Route path="/contributor/legal-forms" element={<ProtectedRoute needRole="contributor"><ContributorLegalForms /></ProtectedRoute>} />
+            <Route path="/contributor/support" element={<ProtectedRoute needRole="contributor"><ContributorSupportCenter /></ProtectedRoute>} />
             <Route path="/contributor/collections" element={<ProtectedRoute needRole="contributor"><ContributorCollections /></ProtectedRoute>} />
             <Route path="/contributor/content/:imageId" element={<ProtectedRoute needRole="contributor"><ContributorContentDetail /></ProtectedRoute>} />
             <Route path="/customer/dashboard" element={<ProtectedRoute needRole="customer"><CustomerDashboard /></ProtectedRoute>} />
@@ -125,6 +133,8 @@ function App() {
             <Route path="/admin/users/:userId" element={<ProtectedRoute needRole="admin"><AdminUserProfilePage /></ProtectedRoute>} />
             <Route path="/admin/plans" element={<ProtectedRoute needRole="admin"><AdminPlansPage /></ProtectedRoute>} />
             <Route path="/admin/contributor-levels" element={<ProtectedRoute needRole="admin"><AdminContributorLevelsPage /></ProtectedRoute>} />
+            <Route path="/admin/categories" element={<ProtectedRoute needRole="admin"><AdminCategoriesPage /></ProtectedRoute>} />
+            <Route path="/admin/dashboard-posts" element={<ProtectedRoute needRole="admin"><AdminDashboardPostsPage /></ProtectedRoute>} />
 
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>

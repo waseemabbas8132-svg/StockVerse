@@ -50,13 +50,49 @@ const EMPTY_FORM_STATE = {
   people_visible: false,
   property_release: false,
   model_release: false,
-  license: '',
+  // Standard is the overwhelmingly common choice — pre-selected so a
+  // contributor only touches this field to upgrade to Extended.
+  license: 'Standard',
 };
 
 const firstErrorMessage = (error, fallback) => {
   const backendErrors = error.response?.data?.errors;
   const firstFieldError = backendErrors ? Object.values(backendErrors)[0]?.[0] : null;
   return firstFieldError || error.response?.data?.message || fallback;
+};
+
+// Live (admin-managed) taxonomy from /public/categories, fetched once per
+// session and shared across every form instance — every content type
+// (image/video/illustration/vector) is independently admin-managed now, not
+// just Photo. Grouped by content_type client-side from the one response.
+// The hardcoded categoryTaxonomy.js / mediaTypeCategories.js lists stay as
+// the fallback when the fetch fails (or hasn't resolved yet), so the form
+// is never left with empty dropdowns.
+let liveTaxonomyPromise = null;
+
+const fetchLiveTaxonomy = () => {
+  if (!liveTaxonomyPromise) {
+    liveTaxonomyPromise = api.get('/public/categories')
+      .then((response) => {
+        const items = response.data.items || [];
+        if (items.length === 0) return null;
+
+        const byType = {};
+        items.forEach((item) => {
+          const type = item.content_type || 'image';
+          if (!byType[type]) byType[type] = { categories: [], subcategoriesByCategory: {} };
+          byType[type].categories.push(item.name);
+          byType[type].subcategoriesByCategory[item.name] = item.sub_categories || [];
+        });
+        return byType;
+      })
+      .catch(() => {
+        // Allow a retry on the next form mount instead of caching failure.
+        liveTaxonomyPromise = null;
+        return null;
+      });
+  }
+  return liveTaxonomyPromise;
 };
 
 // Title/description/keywords are contributor-facing catalog text — kept to
@@ -79,6 +115,15 @@ export default function useAssetMetadataForm(imageId, { onSaved, onSubmitted } =
   const setKeywordInput = useCallback((value) => setKeywordInputState(stripNonEnglish(value)), []);
   const [toast, setToast] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
+  const [liveTaxonomy, setLiveTaxonomy] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchLiveTaxonomy().then((taxonomy) => {
+      if (!cancelled && taxonomy) setLiveTaxonomy(taxonomy);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!imageId) {
@@ -119,7 +164,7 @@ export default function useAssetMetadataForm(imageId, { onSaved, onSubmitted } =
           people_visible: data.metadata?.people_visible ?? false,
           property_release: data.metadata?.property_release ?? false,
           model_release: data.metadata?.model_release ?? false,
-          license: data.metadata?.license || '',
+          license: data.metadata?.license || 'Standard',
         });
         setKeywords(initialKeywords);
       } catch (error) {
@@ -146,11 +191,19 @@ export default function useAssetMetadataForm(imageId, { onSaved, onSubmitted } =
     setFormState((current) => ({ ...current, ...partial }));
   }, []);
 
-  const addKeyword = useCallback((keyword) => {
-    const cleaned = stripNonEnglish(keyword).trim();
+  // Comma-separated input ("cd,bs") adds every part as its own keyword —
+  // same whether it arrives from typing + Enter, a clipboard paste, or an
+  // AI-suggested keyword (a single word/phrase with no comma is just the
+  // one-element case of this, so every caller can use this uniformly).
+  const addKeyword = useCallback((input) => {
+    const parts = input.split(',').map((part) => stripNonEnglish(part).trim()).filter(Boolean);
     setKeywords((current) => {
-      if (!cleaned || current.includes(cleaned) || current.length >= 50) return current;
-      return [...current, cleaned];
+      let next = current;
+      for (const part of parts) {
+        if (next.length >= 50) break;
+        if (!next.includes(part)) next = [...next, part];
+      }
+      return next;
     });
     setKeywordInput('');
   }, []);
@@ -210,12 +263,10 @@ export default function useAssetMetadataForm(imageId, { onSaved, onSubmitted } =
     keywords: keywords.join(', '),
   }), [formState, keywords]);
 
-  /** Mirrors the backend's Submit-only required checks (see AuthController::submitContent) — same message either way, checked client-side first so a contributor isn't sent to the server just to be told to pick a license. */
+  /** Mirrors the backend's Submit-only required checks (see AuthController::submitContent) — same message either way, checked client-side first so a contributor isn't sent to the server just to be told to pick a license. The old "exactly one Rights & Releases option" rule is gone on both sides: that section was replaced by the Releases panel (attach a real signed release document), enforced by the review pipeline's model-release gate rather than a form toggle. */
   const submitValidationError = useCallback(() => {
     if (keywords.length === 0) return 'Please add at least one keyword before submitting.';
     if (!formState.license) return 'Please choose a license before submitting.';
-    const selectedRightsCount = RIGHTS_RELEASE_FIELDS.filter((field) => formState[field]).length;
-    if (selectedRightsCount !== 1) return 'Please choose exactly one Rights & Releases option before submitting.';
     return null;
   }, [formState, keywords]);
 
@@ -315,6 +366,25 @@ export default function useAssetMetadataForm(imageId, { onSaved, onSubmitted } =
     }
   }, [submitValidationError, buildPayload]);
 
+  // Every content type is independently admin-managed now (image/video/
+  // illustration/vector each have their own taxonomy — see AdminCategoriesPage),
+  // not just Photo. liveGroup is this asset's slice of the /public/categories
+  // response; falls back to the hardcoded static lists until that resolves
+  // (or if it fails). Admins can add subcategories to SOME categories in a
+  // content type and not others (unlike the old hardcoded Photo taxonomy,
+  // where all 20 categories uniformly had 24 subcategories each) — so
+  // hasSubcategories checks the SPECIFIC selected category, not "does this
+  // content type have subcategories anywhere". A category with none never
+  // shows an empty Category 2 dropdown; one that has them shows it as soon
+  // as it's selected.
+  const contentType = image?.content_type || 'image';
+  const liveGroup = liveTaxonomy?.[contentType];
+  const categoryOptions = liveGroup ? liveGroup.categories : categoryOptionsFor(contentType);
+  const subcategoryOptions = liveGroup
+    ? (liveGroup.subcategoriesByCategory[formState.category] || [])
+    : (hasSubcategoriesFor(contentType) ? (SUBCATEGORIES_BY_CATEGORY[formState.category] || []) : []);
+  const hasSubcategories = subcategoryOptions.length > 0;
+
   return {
     image,
     setImage,
@@ -322,8 +392,9 @@ export default function useAssetMetadataForm(imageId, { onSaved, onSubmitted } =
     saving,
     submitting,
     formState,
-    categoryOptions: categoryOptionsFor(image?.content_type),
-    hasSubcategories: hasSubcategoriesFor(image?.content_type),
+    categoryOptions,
+    subcategoryOptions,
+    hasSubcategories,
     handleChange,
     setRightsRelease,
     applyValues,

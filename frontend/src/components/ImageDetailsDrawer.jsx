@@ -1,15 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import useAssetMetadataForm, { ASSET_LICENSES, SUBCATEGORIES_BY_CATEGORY } from '../hooks/useAssetMetadataForm';
+import useAssetMetadataForm, { ASSET_LICENSES } from '../hooks/useAssetMetadataForm';
 import AIReviewCard from './ai/AIReviewCard';
-
-const TOGGLE_FIELDS = [
-  { name: 'commercial', label: 'Commercial' },
-  { name: 'editorial', label: 'Editorial' },
-  { name: 'ai_generated', label: 'AI Generated' },
-  { name: 'people_visible', label: 'People Visible' },
-  { name: 'property_release', label: 'Property Release' },
-  { name: 'model_release', label: 'Model Release' },
-];
+import KeywordMenuButton from './KeywordMenuButton';
+import ReleasesPanel from './ReleasesPanel';
 
 const underline = (required) => `w-full border-0 border-b bg-transparent px-0 py-2 text-[15px] text-slate-900 outline-none transition focus:border-slate-900 ${
   required ? 'border-slate-300 border-solid' : 'border-slate-300 border-dashed'
@@ -55,23 +48,87 @@ function SelectField({ name, value, onChange, options, required, disabled }) {
   );
 }
 
-/** Radio-style chip — Rights & Releases is a single mutually-exclusive choice, not independent checkboxes. */
-function ToggleChip({ name, label, checked, onChange }) {
+const DATE_FORMAT = { year: 'numeric', month: 'long', day: 'numeric' };
+
+function formatDate(isoString) {
+  return isoString ? new Date(isoString).toLocaleDateString('en-US', DATE_FORMAT) : '—';
+}
+
+/**
+ * Read-only view for content that's already been through review (Recently
+ * reviewed / Marketplace catalog tabs) — the metadata is locked in at that
+ * point, so this shows what was submitted rather than an editable form with
+ * Save/Submit actions that no longer apply.
+ */
+function ReadOnlyDetails({ image }) {
+  const keywords = (image.metadata?.keywords || '')
+    .split(',')
+    .map((keyword) => keyword.trim())
+    .filter(Boolean);
+  const status = (image.review_status || '').toLowerCase();
+  const reviewedLabel = status === 'approved' ? 'Date approved' : status === 'rejected' ? 'Date rejected' : 'Date reviewed';
+
   return (
-    <label
-      className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-        checked ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-      }`}
-    >
-      <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
-      {label}
-    </label>
+    <div className="flex-1 overflow-y-auto px-5 py-4">
+      <img src={image.image_url} alt={image.filename} className="mb-4 h-48 w-full rounded-xl object-cover" />
+      <h3 className="mb-1 truncate text-lg font-bold text-slate-900" title={image.filename}>{image.filename}</h3>
+      <p className="mb-4 text-sm text-slate-400">{image.id}</p>
+
+      <div className="mb-4 space-y-2 border-b border-slate-100 pb-4 text-sm text-slate-600">
+        <p className="flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-slate-400"><path d="M2.5 3A1.5 1.5 0 001 4.5v.793c.026.009.051.02.076.032L9.573 9.2a.75.75 0 00.855 0l8.497-3.875A.235.235 0 0119 5.293V4.5A1.5 1.5 0 0017.5 3h-15z" /><path d="M19 6.955l-7.917 3.614a2.25 2.25 0 01-1.866 0L1.3 6.955A.235.235 0 001 7.176V15.5A1.5 1.5 0 002.5 17h15a1.5 1.5 0 001.5-1.5V7.176a.235.235 0 00-.3-.221z" /></svg>
+          Date submitted: {formatDate(image.created_at)}
+        </p>
+        <p className="flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-slate-400"><path d="M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" /><path fillRule="evenodd" d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" /></svg>
+          {reviewedLabel}: {formatDate(image.review_completed_at)}
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <div className="border-b border-slate-100 pb-4">
+          <span className="mb-1 block text-[15px] text-slate-500">Description</span>
+          <p className="text-[15px] text-slate-900">{image.metadata?.description || '—'}</p>
+        </div>
+
+        <div className="border-b border-slate-100 pb-4">
+          <span className="mb-1 block text-[15px] text-slate-500">Category 1</span>
+          <p className="text-[15px] text-slate-900">{image.metadata?.category || '—'}</p>
+        </div>
+
+        {image.metadata?.sub_category && (
+          <div className="border-b border-slate-100 pb-4">
+            <span className="mb-1 block text-[15px] text-slate-500">Category 2 <span className="text-slate-400">(optional)</span></span>
+            <p className="text-[15px] text-slate-900">{image.metadata.sub_category}</p>
+          </div>
+        )}
+
+        <div className="pb-4">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[15px] text-slate-500">Minimum 7 unique keywords</span>
+            <span className="text-xs text-slate-400">{keywords.length}/50 Keywords</span>
+          </div>
+          {keywords.length === 0 ? (
+            <p className="text-sm text-slate-400">There are no keywords added.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {keywords.map((keyword) => (
+                <span key={keyword} className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">
+                  {keyword}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
 export default function ImageDetailsDrawer({
   imageId,
   selectedIds = [],
+  readOnly = false,
   onSaved,
   onSubmitted,
   onBulkSaved,
@@ -85,9 +142,9 @@ export default function ImageDetailsDrawer({
     submitting,
     formState,
     categoryOptions,
+    subcategoryOptions,
     hasSubcategories,
     handleChange,
-    setRightsRelease,
     applyValues,
     keywords,
     keywordInput,
@@ -134,6 +191,32 @@ export default function ImageDetailsDrawer({
 
   const clearAllKeywords = () => keywords.forEach((keyword) => removeKeyword(keyword));
 
+  const copyKeywords = async () => {
+    try {
+      await navigator.clipboard.writeText(keywords.join(', '));
+      setToast(`Copied ${keywords.length} keyword${keywords.length === 1 ? '' : 's'} to the clipboard.`);
+    } catch {
+      setToast('Could not access the clipboard.');
+    }
+  };
+
+  const pasteKeywords = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const parts = text.split(',').map((part) => part.trim()).filter(Boolean);
+      if (parts.length === 0) {
+        setToast('The clipboard has no comma-separated keywords.');
+        return;
+      }
+      // addKeyword handles dedup, the 50-keyword cap and English-only
+      // stripping per entry — same rules as typing them one by one.
+      parts.forEach((part) => addKeyword(part));
+      setToast(`Added ${parts.length} keyword${parts.length === 1 ? '' : 's'} from the clipboard.`);
+    } catch {
+      setToast('Could not read the clipboard — allow clipboard access and try again.');
+    }
+  };
+
   const keywordChips = useMemo(() => keywords.map((keyword) => (
     <button
       key={keyword}
@@ -152,6 +235,8 @@ export default function ImageDetailsDrawer({
           <div className="flex flex-1 items-center justify-center">
             <p className="text-sm text-slate-400">{loading ? 'Loading details…' : ''}</p>
           </div>
+        ) : readOnly ? (
+          <ReadOnlyDetails image={image} />
         ) : (
           <>
             <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -206,30 +291,20 @@ export default function ImageDetailsDrawer({
                       name="sub_category"
                       value={formState.sub_category}
                       onChange={handleChange}
-                      options={SUBCATEGORIES_BY_CATEGORY[formState.category] || []}
-                      disabled={!formState.category}
+                      options={subcategoryOptions}
                     />
-                    {!formState.category && (
-                      <p className="mt-1 text-xs text-slate-400">Choose Category 1 first.</p>
-                    )}
                   </Field>
                 )}
 
                 <div className="border-b border-slate-100 pb-4">
                   <div className="mb-1 flex items-center justify-between">
                     <span className="text-[15px] text-slate-500">Keywords</span>
-                    <button
-                      type="button"
-                      onClick={clearAllKeywords}
-                      disabled={keywords.length === 0}
-                      aria-label="Clear all keywords"
-                      title="Clear all keywords"
-                      className="text-slate-400 transition hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
-                        <path d="M10 3a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM10 8.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM10 14a1.5 1.5 0 110 3 1.5 1.5 0 010-3z" />
-                      </svg>
-                    </button>
+                    <KeywordMenuButton
+                      keywordCount={keywords.length}
+                      onCopy={copyKeywords}
+                      onPaste={pasteKeywords}
+                      onClear={clearAllKeywords}
+                    />
                   </div>
                   <input
                     type="text"
@@ -250,20 +325,19 @@ export default function ImageDetailsDrawer({
                   )}
                 </div>
 
-                <div className="border-b border-slate-100 pb-4">
-                  <p className="mb-2 text-[15px] text-slate-500">Rights &amp; Releases</p>
-                  <div className="flex flex-wrap gap-2">
-                    {TOGGLE_FIELDS.map((field) => (
-                      <ToggleChip
-                        key={field.name}
-                        name="rights_release"
-                        label={field.label}
-                        checked={!!formState[field.name]}
-                        onChange={() => setRightsRelease(field.name)}
-                      />
-                    ))}
-                  </div>
-                </div>
+                {/* Shutterstock-style Releases panel replaces the old
+                    Rights & Releases toggle chips — only while the upload is
+                    still a draft (the submit flow). Once submitted it's on
+                    the Pending/Recently reviewed tabs where releases can no
+                    longer be edited, so the panel intentionally disappears.
+                    Hidden in bulk mode too: a release is a per-asset legal
+                    document, not something to blanket-apply to a selection. */}
+                {!isBulk && image.status === 'draft' && (
+                  <ReleasesPanel
+                    uploadId={image.id}
+                    attachedReleases={image.releases || []}
+                  />
+                )}
 
                 <Field label="License" required>
                   <SelectField name="license" value={formState.license} onChange={handleChange} options={ASSET_LICENSES} required />

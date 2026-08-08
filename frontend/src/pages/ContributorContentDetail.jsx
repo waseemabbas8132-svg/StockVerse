@@ -4,7 +4,8 @@ import api from '../services/api';
 import ContributorFooter from '../components/ContributorFooter';
 import ContributorHeader from '../components/ContributorHeader';
 import ContributorSidebar from '../components/ContributorSidebar';
-import useAssetMetadataForm, { ASSET_LICENSES, SUBCATEGORIES_BY_CATEGORY } from '../hooks/useAssetMetadataForm';
+import KeywordMenuButton from '../components/KeywordMenuButton';
+import useAssetMetadataForm, { ASSET_LICENSES } from '../hooks/useAssetMetadataForm';
 import './ContributorDashboard.css';
 
 // Rights & Releases is a single mutually-exclusive choice, not independent
@@ -31,12 +32,14 @@ export default function ContributorContentDetail() {
     submitting,
     formState,
     categoryOptions,
+    subcategoryOptions,
     hasSubcategories,
     handleChange,
     setRightsRelease,
     keywords,
     keywordInput,
     setKeywordInput,
+    addKeyword,
     removeKeyword,
     handleKeywordKeyDown,
     submit,
@@ -115,6 +118,32 @@ export default function ContributorContentDetail() {
       {keyword} ×
     </button>
   )), [keywords, removeKeyword]);
+
+  const clearAllKeywords = () => keywords.forEach((keyword) => removeKeyword(keyword));
+
+  const copyKeywords = async () => {
+    try {
+      await navigator.clipboard.writeText(keywords.join(', '));
+      setToast(`Copied ${keywords.length} keyword${keywords.length === 1 ? '' : 's'} to the clipboard.`);
+    } catch {
+      setToast('Could not access the clipboard.');
+    }
+  };
+
+  const pasteKeywords = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const parts = text.split(',').map((part) => part.trim()).filter(Boolean);
+      if (parts.length === 0) {
+        setToast('The clipboard has no comma-separated keywords.');
+        return;
+      }
+      parts.forEach((part) => addKeyword(part));
+      setToast(`Added ${parts.length} keyword${parts.length === 1 ? '' : 's'} from the clipboard.`);
+    } catch {
+      setToast('Could not read the clipboard — allow clipboard access and try again.');
+    }
+  };
 
   if (loading) {
     return (
@@ -217,10 +246,9 @@ export default function ContributorContentDetail() {
                           className="asset-form-select"
                           value={formState.sub_category}
                           onChange={handleChange}
-                          disabled={!formState.category}
                         >
-                          <option value="">{formState.category ? 'Choose subcategory' : 'Choose Category first'}</option>
-                          {(SUBCATEGORIES_BY_CATEGORY[formState.category] || []).map((sub) => (
+                          <option value="">Choose subcategory</option>
+                          {subcategoryOptions.map((sub) => (
                             <option key={sub} value={sub}>{sub}</option>
                           ))}
                         </select>
@@ -229,7 +257,15 @@ export default function ContributorContentDetail() {
                   </div>
 
                   <div className="asset-form-group">
-                    <label>Keywords *</label>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <label>Keywords *</label>
+                      <KeywordMenuButton
+                        keywordCount={keywords.length}
+                        onCopy={copyKeywords}
+                        onPaste={pasteKeywords}
+                        onClear={clearAllKeywords}
+                      />
+                    </div>
                     <div className="keyword-input-wrapper">
                       <input
                         id="keywordInput"

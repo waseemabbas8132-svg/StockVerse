@@ -43,10 +43,12 @@ export default function OrderStatusPage() {
 
         // Success needs no ceremony — the customer lands back on the
         // image they just bought (not the generic dashboard), so they can
-        // download it right away.
+        // download it right away. A plan bought straight from the public
+        // pricing page has no image at all — that one goes to the landing
+        // page instead.
         if (fresh.payment_status === 'paid') {
           const imageId = fresh.image?.id;
-          navigate(imageId ? `/photo/${imageId}?purchased=1` : '/customer/dashboard', { replace: true, state: { paymentSuccess: true } });
+          navigate(imageId ? `/photo/${imageId}?purchased=1` : '/', { replace: true, state: { paymentSuccess: true } });
           return;
         }
 

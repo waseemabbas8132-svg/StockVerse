@@ -5,6 +5,7 @@ import api from '../services/api';
 import ContributorFooter from '../components/ContributorFooter';
 import ContributorHeader from '../components/ContributorHeader';
 import ContributorSidebar from '../components/ContributorSidebar';
+import HeroSection from '../components/contributor/HeroSection';
 import Toast from '../components/Toast';
 import { formatBytes, formatDuration } from '../utils/videoValidation';
 import './ContributorDashboard.css';
@@ -115,6 +116,8 @@ export default function ContributorDashboard() {
           <ContributorHeader onUploadClick={() => setImageUploadOpen(true)} onProfileClick={() => {}} />
 
           <main className="content-area">
+            <HeroSection />
+
             <div className="mb-8">
               <h1 className="text-3xl font-bold text-slate-900">Welcome back</h1>
               <p className="mt-1 text-slate-500">
@@ -124,6 +127,95 @@ export default function ContributorDashboard() {
 
             {isNewContributor ? null : (
             <>
+            <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-lg font-semibold text-slate-900">Recent Uploads</h2>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/contributor/portfolio')}
+                    className="text-sm font-semibold text-blue-600 transition hover:text-blue-700"
+                  >
+                    View all
+                  </button>
+                </div>
+
+                {loading ? (
+                  <p className="text-sm text-slate-400">Loading…</p>
+                ) : recentUploads.length === 0 ? (
+                  <p className="text-sm text-slate-400">No uploads yet — upload your first image to get started.</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                    {recentUploads.map((upload) => (
+                      <button
+                        key={upload.id}
+                        type="button"
+                        onClick={() => navigate('/contributor/portfolio')}
+                        className="relative overflow-hidden rounded-xl border border-slate-100 text-left transition hover:border-slate-300"
+                      >
+                        <img
+                          src={upload.thumbnail_url || upload.image_url}
+                          alt={upload.filename}
+                          className="h-28 w-full object-cover"
+                        />
+                        {upload.content_type === 'video' && (
+                          <span className="absolute right-2 top-2 rounded-md bg-slate-900/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            {upload.duration != null ? formatDuration(upload.duration) : 'VIDEO'}
+                          </span>
+                        )}
+                        <div className="p-2">
+                          <p className="truncate text-xs font-medium text-slate-700" title={upload.filename}>
+                            {upload.filename}
+                          </p>
+                          <p className="text-[11px] text-slate-400">{STATUS_LABEL[upload.status] || upload.status}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-6">
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                  <h2 className="mb-1 text-lg font-semibold text-slate-900">Earnings</h2>
+                  <p className="text-3xl font-bold text-slate-900">Rs. {earnings.total.toLocaleString()}</p>
+                  <div className="mt-2 flex gap-2">
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                      Rs. {(earnings.today ?? 0).toLocaleString()} today
+                    </span>
+                    <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                      Rs. {earnings.this_month.toLocaleString()} this month
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-400">
+                    {earnings.downloads_count} paid download{earnings.downloads_count === 1 ? '' : 's'} total
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/contributor/earnings')}
+                    className="mt-3 text-xs font-semibold text-blue-600 hover:text-blue-700"
+                  >
+                    View earnings summary →
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                  <h2 className="mb-3 text-lg font-semibold text-slate-900">Notifications</h2>
+                  <ul className="space-y-2">
+                    {loading ? (
+                      <li className="text-sm text-slate-400">Loading…</li>
+                    ) : (
+                      notifications.map((note) => (
+                        <li key={note} className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                          {note}
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+              </div>
+            </div>
+
             {!loading && (uploadQuota.daily_remaining === 0 || uploadQuota.weekly_remaining === 0) && (
               <div className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
                 You've reached your {uploadQuota.daily_remaining === 0 ? 'daily' : 'weekly'} upload limit
@@ -253,94 +345,6 @@ export default function ContributorDashboard() {
               </Suspense>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-slate-900">Recent Uploads</h2>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/contributor/portfolio')}
-                    className="text-sm font-semibold text-blue-600 transition hover:text-blue-700"
-                  >
-                    View all
-                  </button>
-                </div>
-
-                {loading ? (
-                  <p className="text-sm text-slate-400">Loading…</p>
-                ) : recentUploads.length === 0 ? (
-                  <p className="text-sm text-slate-400">No uploads yet — upload your first image to get started.</p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                    {recentUploads.map((upload) => (
-                      <button
-                        key={upload.id}
-                        type="button"
-                        onClick={() => navigate('/contributor/portfolio')}
-                        className="relative overflow-hidden rounded-xl border border-slate-100 text-left transition hover:border-slate-300"
-                      >
-                        <img
-                          src={upload.thumbnail_url || upload.image_url}
-                          alt={upload.filename}
-                          className="h-28 w-full object-cover"
-                        />
-                        {upload.content_type === 'video' && (
-                          <span className="absolute right-2 top-2 rounded-md bg-slate-900/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                            {upload.duration != null ? formatDuration(upload.duration) : 'VIDEO'}
-                          </span>
-                        )}
-                        <div className="p-2">
-                          <p className="truncate text-xs font-medium text-slate-700" title={upload.filename}>
-                            {upload.filename}
-                          </p>
-                          <p className="text-[11px] text-slate-400">{STATUS_LABEL[upload.status] || upload.status}</p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-6">
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                  <h2 className="mb-1 text-lg font-semibold text-slate-900">Earnings</h2>
-                  <p className="text-3xl font-bold text-slate-900">Rs. {earnings.total.toLocaleString()}</p>
-                  <div className="mt-2 flex gap-2">
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                      Rs. {(earnings.today ?? 0).toLocaleString()} today
-                    </span>
-                    <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                      Rs. {earnings.this_month.toLocaleString()} this month
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs text-slate-400">
-                    {earnings.downloads_count} paid download{earnings.downloads_count === 1 ? '' : 's'} total
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/contributor/earnings')}
-                    className="mt-3 text-xs font-semibold text-blue-600 hover:text-blue-700"
-                  >
-                    View earnings summary →
-                  </button>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                  <h2 className="mb-3 text-lg font-semibold text-slate-900">Notifications</h2>
-                  <ul className="space-y-2">
-                    {loading ? (
-                      <li className="text-sm text-slate-400">Loading…</li>
-                    ) : (
-                      notifications.map((note) => (
-                        <li key={note} className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                          {note}
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </div>
-              </div>
-            </div>
             </>
             )}
           </main>

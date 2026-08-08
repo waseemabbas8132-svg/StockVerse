@@ -610,6 +610,26 @@ def _review_video(
     subset: List[int] = []
     ocr_frames_checked = 0
 
+    # Safety (nsfw) runs on the cover frame whenever one exists, REGARDLESS
+    # of skip_heavy or fast/full profile — a content-policy gate (see
+    # Laravel's ReviewReportService::flagInappropriateContent), not a
+    # performance-optional nicety. A technically disqualified video (bad
+    # FPS/resolution/etc, hence skip_heavy) is still a real upload with real
+    # content — the account-level consequence must not depend on whether it
+    # ALSO happened to clear basic technical gates. This was a real gap:
+    # skip_heavy previously skipped this entire block, so a video that
+    # failed on (say) FPS alone got a quiet technical rejection with zero
+    # content-safety check ever running, even if it contained flagged
+    # content — no account restriction, nothing.
+    cover = thumbnails.get("thumbnail")
+    safety_started = time.time()
+    nsfw = nsfw_checker.check_nsfw(cover) if cover else dict(_NEUTRAL_SKIPPED)
+    timings["safety"] = round(time.time() - safety_started, 3)
+    nsfw_available = nsfw.get("available", False)
+    nsfw_flagged = bool(nsfw.get("flagged"))
+    if nsfw_flagged:
+        hard_failures.append("nsfw")
+
     if not skip_heavy:
         video_progress.set_stage(upload_id, "ai_review")
         model_started = time.time()
@@ -638,26 +658,20 @@ def _review_video(
         ocr_score = _mean_score(ocr_results) if ocr_results else 100
         detected_text = sorted({text for r in ocr_results for text in r.get("detected_text", [])})
 
-        # NSFW + CLIP logo run on the cover frame only (full profile); the OCR
-        # text screen for brand names covers every subset frame in both modes.
+        # CLIP logo zero-shot stays fast-mode-skipped (OCR's brand-name text
+        # screen already covers every subset frame in both modes) — unlike
+        # nsfw above, this genuinely is a performance-optional nicety.
         extras_started = time.time()
-        cover = thumbnails.get("thumbnail")
         if fast or not cover:
-            nsfw = dict(_NEUTRAL_SKIPPED)
             logo = logo_checker.check_logo(cover or video_path, detected_text, use_clip=False)
         else:
-            nsfw = nsfw_checker.check_nsfw(cover)
             logo = logo_checker.check_logo(cover, detected_text)
-        timings["nsfw_logo"] = round(time.time() - extras_started, 3)
-        nsfw_available = nsfw.get("available", False)
+        timings["logo"] = round(time.time() - extras_started, 3)
         logo_available = logo.get("available", False)
-        nsfw_flagged = bool(nsfw.get("flagged"))
         logo_flagged = bool(logo.get("flagged"))
 
         if watermark_suspected:
             hard_failures.append("watermark")
-        if nsfw_flagged:
-            hard_failures.append("nsfw")
         if logo_flagged:
             hard_failures.append("logo")
 

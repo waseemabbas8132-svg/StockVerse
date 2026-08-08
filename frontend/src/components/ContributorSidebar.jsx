@@ -62,6 +62,7 @@ const panelConfig = {
     items: [
       { label: 'Account settings', icon: Settings },
       { label: 'Public profile', icon: UserCheck },
+      { label: 'Legal forms', icon: FileText },
     ],
   },
 };
@@ -118,6 +119,12 @@ export default function ContributorSidebar({ onPortfolioClick }) {
     if (panel === 'account' && label === 'Public profile') {
       closePanel();
       navigate('/contributor/public-profile');
+      return;
+    }
+
+    if (panel === 'account' && label === 'Legal forms') {
+      closePanel();
+      navigate('/contributor/legal-forms');
       return;
     }
 

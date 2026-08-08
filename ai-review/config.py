@@ -18,8 +18,15 @@ PROFILE = os.getenv("AI_PROFILE", "fast").strip().lower()
 FAST_MODE = PROFILE != "full"
 
 # OCR runs on a downscaled copy (longest side, px) — watermarks stay readable
-# while inference cost drops ~10x on 6-megapixel uploads.
-OCR_MAX_SIDE = int(os.getenv("AI_OCR_MAX_SIDE", "960"))
+# while inference cost drops ~10x on 6-megapixel uploads. EasyOCR's CRAFT
+# detector was the dominant cost in the whole review (measured ~2.7s of a
+# ~3.7s total at 960px on warm CPU models) — 384px keeps large/bold watermark
+# stamps (the actual anti-theft target) comfortably detectable while cutting
+# OCR to ~0.5s, landing total review time reliably under 2s. Small incidental
+# background text (signage, book covers) may go undetected at this size, but
+# that was never what OCR_TEXT_AREA_REJECT_RATIO/WATERMARK_KEYWORDS were
+# built to catch — deliberately large theft-deterrent stamps are.
+OCR_MAX_SIDE = int(os.getenv("AI_OCR_MAX_SIDE", "384"))
 
 # --- Hard gates (an image failing any of these is rejected regardless of score) ---
 # 2400x1600 (~4MP) matches real stock-marketplace minimums (Shutterstock's own
@@ -72,7 +79,14 @@ WATERMARK_KEYWORDS = [
 OCR_TEXT_AREA_REJECT_RATIO = 0.08  # visible text covering >8% of frame is a problem
 
 # --- Safety / logo screening (CLIP zero-shot probabilities, 0-1) ---
-NSFW_THRESHOLD = 0.70
+# Lowered from 0.70 — the marketplace wants to catch suggestive/intimate
+# content (not just blatant explicit nudity) at the cost of being more
+# trigger-happy; SAFE_PROMPTS' explicit "fully clothed couple"/wedding/
+# lifestyle counterbalance (nsfw_checker.py) is what keeps ordinary
+# affectionate photography from tripping this at a lower bar. Revisit based
+# on real flagged/appealed cases once live — this wasn't tuned against a
+# labeled dataset, just picked as a reasonable stricter default.
+NSFW_THRESHOLD = 0.55
 LOGO_THRESHOLD = 0.75
 
 # --- Exposure (fraction of pixels clipped at histogram extremes) ---
@@ -257,7 +271,7 @@ VIDEO_SAMPLING_BANDS = (
     (60.0, 2.0),           # 30-60s   -> 1 frame per 2 seconds
     (float("inf"), 4.0),   # 60-120s+ -> 1 frame per 4 seconds
 )
-VIDEO_MAX_SAMPLED_FRAMES = int(os.getenv("AI_VIDEO_MAX_FRAMES", "30"))
+VIDEO_MAX_SAMPLED_FRAMES = int(os.getenv("AI_VIDEO_MAX_FRAMES", "20"))
 VIDEO_FRAME_INTERVAL_S = 2.0          # legacy default (used if duration unknown)
 
 # Consecutive frames more similar than this are skipped (static scenes) —
@@ -269,10 +283,12 @@ VIDEO_MIN_ANALYZED_FRAMES = int(os.getenv("AI_VIDEO_MIN_FRAMES", "5"))
 
 # Model-backed checks (OCR / NSFW / logo / YOLO) are far slower than the
 # OpenCV metrics, so they run on an evenly spaced subset of the sampled frames.
-VIDEO_MODEL_CHECK_FRAMES = int(os.getenv("AI_VIDEO_MODEL_FRAMES", "8"))
+VIDEO_MODEL_CHECK_FRAMES = int(os.getenv("AI_VIDEO_MODEL_FRAMES", "5"))
 # OCR is by far the slowest model on CPU (~3-6s/frame) while watermarks are
 # PERSISTENT overlays — a few spread-out frames catch them just as reliably.
-VIDEO_OCR_FRAMES = int(os.getenv("AI_VIDEO_OCR_FRAMES", "3"))
+# Trimmed from 3 to keep video review time down; a persistent watermark still
+# shows up in 2 spread-out frames just as reliably as 3.
+VIDEO_OCR_FRAMES = int(os.getenv("AI_VIDEO_OCR_FRAMES", "2"))
 
 # Hardware-accelerated decode (NVDEC / Quick Sync / AMF via OpenCV+FFmpeg).
 # Opt-in: on hosts without working GPU decode the FFmpeg fallback path logs a

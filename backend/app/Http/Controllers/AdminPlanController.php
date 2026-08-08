@@ -86,9 +86,15 @@ class AdminPlanController extends Controller
             'video_limit' => ['nullable', 'integer', 'min:0'],
             'license' => ['required', 'string', 'max:100'],
             'plan_type' => ['sometimes', Rule::in(['subscription', 'on_demand'])],
+            // Plans sharing the same tier_group render as one card with a
+            // tier-selector on the public pricing page instead of separate
+            // cards — see PricingPage.jsx.
+            'tier_group' => ['nullable', 'string', 'max:100'],
+            'tier_label' => ['nullable', 'string', 'max:50'],
             'features' => ['nullable', 'array'],
             'features.*' => ['string', 'max:200'],
             'active' => ['sometimes', 'boolean'],
+            'is_featured' => ['sometimes', 'boolean'],
         ]);
     }
 
@@ -117,8 +123,11 @@ class AdminPlanController extends Controller
             'video_limit' => $plan->video_limit,
             'license' => $plan->license,
             'plan_type' => $plan->plan_type,
+            'tier_group' => $plan->tier_group,
+            'tier_label' => $plan->tier_label,
             'features' => $plan->features ?? [],
             'active' => $plan->active,
+            'is_featured' => $plan->is_featured,
             'orders_count' => $plan->orders_count ?? $plan->orders()->count(),
             'created_at' => $plan->created_at?->toIso8601String(),
         ];

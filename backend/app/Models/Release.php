@@ -8,7 +8,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Release extends Model
 {
-    protected $fillable = ['contributor_id', 'type', 'subject_name', 'file_path', 'notes'];
+    protected $fillable = [
+        'contributor_id', 'type', 'subject_name', 'file_path', 'notes',
+        'model_ethnicity', 'model_age_range', 'model_gender',
+    ];
 
     public function contributor(): BelongsTo
     {

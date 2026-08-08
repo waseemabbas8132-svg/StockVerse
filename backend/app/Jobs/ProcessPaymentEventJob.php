@@ -93,15 +93,18 @@ class ProcessPaymentEventJob implements ShouldQueue
                 // of the plan's downloads — a "10 images" plan means 10
                 // total, including the one on the checkout page. On a
                 // REPURCHASE through content the customer already unlocked,
-                // nothing new is being taken, so nothing is consumed.
-                $alreadyOwned = Order::query()
+                // nothing new is being taken, so nothing is consumed. A plan
+                // bought straight from the public pricing page has no
+                // upload at all — nothing to consume, the customer just
+                // walks away with the full pool.
+                $alreadyOwned = $order->upload_id && Order::query()
                     ->where('customer_id', $order->customer_id)
                     ->where('upload_id', $order->upload_id)
                     ->where('id', '!=', $order->id)
                     ->where('amount', '>', 0)
                     ->whereHas('payment', fn ($q) => $q->where('payment_status', Payment::STATUS_PAID))
                     ->exists();
-                if (! $alreadyOwned) {
+                if ($order->upload_id && ! $alreadyOwned) {
                     $customer->consumePlanCredit($order->upload?->content_type === 'video' ? 'video' : 'image');
                 }
             }
